@@ -2,7 +2,7 @@
 // FILE   : services/api.js
 // LAYER  : View support — HTTP client
 // PURPOSE: Single axios instance used by every page. Attaches the
-//          JWT to outgoing requests and handles 401s centrally.
+//          CSRF token to outgoing requests and handles 401s centrally.
 // NFR    : NFR4 Security, NFR6 Error Handling, NFR14 Session Mgmt
 // ============================================================
 import axios from 'axios'
@@ -13,23 +13,28 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
-// ---- REQUEST INTERCEPTOR -----------------------------------
-// Before every request, attach the stored JWT as a Bearer token.
+// ---- CSRF TOKEN --------------------------------------------
+// The session itself is an HttpOnly cookie that JavaScript cannot read;
+// the browser attaches it. This token proves that a request came from our
+// own page. It is kept in memory only, and /auth/me supplies it again
+// after a reload.
+let csrfToken = ''
+export function setCsrfToken(value) { csrfToken = value ?? '' }
+
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('aih_token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  if (csrfToken && config.method !== 'get') config.headers['X-CSRF-Token'] = csrfToken
   return config
 })
 
 // ---- RESPONSE INTERCEPTOR ----------------------------------
-// If the backend says 401 the token is missing/expired, so we clear
-// the session and bounce the user to login (NFR14).
+// 401 = the session ended (timeout, logout elsewhere, or revoked), so go
+// to the login page. /auth/ calls handle their own 401: a wrong password
+// or a visitor without a session is not an ended session.
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('aih_token')
-      localStorage.removeItem('aih_user')
+    if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
+      setCsrfToken('')
       if (!window.location.pathname.startsWith('/login')) window.location.href = '/login'
     }
     return Promise.reject(error)

@@ -74,6 +74,7 @@ export const profileApi = {
 export const adminApi = {
   stats: () => api.get('/admin/stats').then(r => r.data),
   users: (search) => api.get('/admin/users', { params: { search } }).then(r => r.data),
+  endSessions: (id) => api.delete(`/admin/users/${id}/sessions`).then(r => r.data),
   setRole: (id, role) => api.put(`/admin/users/${id}/role`, { role }).then(r => r.data),
   reports: (status) => api.get('/admin/reports', { params: { status } }).then(r => r.data),
   resolve: (id, action) => api.put(`/admin/reports/${id}/resolve`, null, { params: { action } }).then(r => r.data),
@@ -83,6 +84,18 @@ export const adminApi = {
 export const keyApi = {
   list: () => api.get('/keys').then(r => r.data),
   rotate: (purpose) => api.post(`/keys/${purpose}/rotate`).then(r => r.data),
+}
+
+// ---------- SECURITY : OVERVIEW + INTEGRITY (admin only) ----------
+export const securityApi = {
+  overview: () => api.get('/security/overview').then(r => r.data),
+  scan: () => api.post('/security/integrity-scan').then(r => r.data),
+}
+
+// ---------- SECURITY : MY SESSIONS ----------
+export const sessionApi = {
+  list: () => api.get('/auth/sessions').then(r => r.data),
+  end: (id) => api.delete(`/auth/sessions/${id}`).then(r => r.data),
 }
 
 // Reporting is open to every user, so it lives outside adminApi.

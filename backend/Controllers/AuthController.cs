@@ -3,12 +3,15 @@
 // LAYER  : Controller (MVC: C)
 // PURPOSE: HTTP endpoints for registration, login and identity.
 //          Handles requests/responses only — hashing lives in
-//          PasswordHasher, token creation in TokenService.
+//          PasswordHasher, sessions in Security/SessionManager.
 // ROUTES :
 //   POST /api/auth/register    create an account, start 2FA setup
 //   POST /api/auth/login       step 1: check e-mail and password
-//   POST /api/auth/2fa/verify  step 2: check the code, issue the JWT
-//   GET  /api/auth/me        return the current user (JWT required)
+//   POST /api/auth/2fa/verify  step 2: check the code, start the session
+//   GET  /api/auth/me          return the current user
+//   POST /api/auth/logout      end this session
+//   GET  /api/auth/sessions         where am I signed in?
+//   DELETE /api/auth/sessions/{id}  sign that browser out
 // NOTE   : The CSE470 guide excludes login/registration from the
 //          20 counted features — this is supporting infrastructure.
 // ============================================================
@@ -29,24 +32,15 @@ namespace AiInnovationHub.Api.Controllers;
 public class AuthController : BaseApiController
 {
     private readonly AppDbContext _db;
-    private readonly ITokenService _tokens;
+    private readonly SessionManager _sessions;
     private readonly ITwoFactorService _twoFactor;
     private readonly FieldCipher _cipher;
 
-    // ---- ROLE ALLOW-LIST ----
-    // The only roles a visitor may assign to themselves during registration.
-    // Privileged roles (Judge, Moderator, Admin) are deliberately absent:
-    // they are granted through the Administration module (M14).
-    private static readonly HashSet<string> SelfServiceRoles = new(StringComparer.Ordinal)
-    {
-        "Innovator", "Researcher", "Entrepreneur", "Mentor", "Investor", "Organization",
-    };
-
     // Dependencies arrive through the constructor (DI, configured in Program.cs)
-    public AuthController(AppDbContext db, ITokenService tokens, ITwoFactorService twoFactor, FieldCipher cipher)
+    public AuthController(AppDbContext db, SessionManager sessions, ITwoFactorService twoFactor, FieldCipher cipher)
     {
         _db = db;
-        _tokens = tokens;
+        _sessions = sessions;
         _twoFactor = twoFactor;
         _cipher = cipher;
     }
@@ -55,6 +49,7 @@ public class AuthController : BaseApiController
     // POST /api/auth/register
     // Creates an account and returns the QR-code details for 2FA setup.
     // ==========================================================
+    [AllowAnonymous]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest req, CancellationToken ct)
     {
@@ -79,7 +74,7 @@ public class AuthController : BaseApiController
         // must be granted by an administrator in M14, never chosen at
         // sign-up. Anything unrecognised silently falls back to Innovator.
         // NOTE: keep in sync with frontend/src/constants/roles.js
-        var role = SelfServiceRoles.Contains(req.Role) ? req.Role : "Innovator";
+        var role = AccessControl.SelfServiceRoles.Contains(req.Role) ? req.Role : "Innovator";
 
         // ---- 4. HASH THE PASSWORD (never store plain text) ----
         var (hash, salt) = PasswordHasher.HashPassword(req.Password);
@@ -106,7 +101,7 @@ public class AuthController : BaseApiController
         });
 
         // ---- 6. START 2FA SETUP (also saves the new account) ----
-        // No JWT yet: the user is signed in once the first code is confirmed.
+        // No session yet: the user is signed in once the first code is confirmed.
         try
         {
             return Ok(await _twoFactor.StartAsync(user, ct));
@@ -120,8 +115,9 @@ public class AuthController : BaseApiController
 
     // ==========================================================
     // POST /api/auth/login
-    // Step 1: verifies the password. Returns a challenge, not a JWT.
+    // Step 1: verifies the password. Returns a challenge, not a session.
     // ==========================================================
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest req, CancellationToken ct)
     {
@@ -142,21 +138,22 @@ public class AuthController : BaseApiController
 
     // ==========================================================
     // POST /api/auth/2fa/verify
-    // Step 2: the only place in the application that issues a JWT.
+    // Step 2: the only place in the application that starts a session.
     // ==========================================================
+    [AllowAnonymous]
     [HttpPost("2fa/verify")]
     public async Task<IActionResult> VerifyCode([FromBody] VerifyCodeRequest req, CancellationToken ct)
     {
         var (user, error) = await _twoFactor.VerifyAsync(req.ChallengeToken, req.Code, ct);
-        return user is null
-            ? Fail(error)
-            : Ok(new AuthResponse { Token = _tokens.CreateToken(user), User = ToDto(user) });
+        if (user is null) return Fail(error);
+        return Ok(new AuthResponse { CsrfToken = await _sessions.StartAsync(HttpContext, user, ct), User = ToDto(user) });
     }
 
     // ==========================================================
     // GET /api/auth/me
     // Returns the signed-in user. [Authorize] rejects requests
-    // without a valid JWT before this method ever runs.
+    // without a valid session before this method ever runs. The page calls
+    // it after a reload to learn who is signed in and get its CSRF token.
     // ==========================================================
     [Authorize]
     [HttpGet("me")]
@@ -165,8 +162,40 @@ public class AuthController : BaseApiController
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == UserId, ct);
         if (user is null) return Missing("Account no longer exists.");
 
-        return Ok(ToDto(user));
+        return Ok(new AuthResponse
+        {
+            CsrfToken = User.FindFirstValue(SessionAuthenticationHandler.CsrfClaim)!, User = ToDto(user),
+        });
     }
+
+    // ==========================================================
+    // SESSIONS
+    // ==========================================================
+    private Guid SessionId => Guid.Parse(User.FindFirstValue(SessionAuthenticationHandler.SessionIdClaim)!);
+
+    [Authorize]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout(CancellationToken ct)
+    {
+        await _sessions.EndAsync(HttpContext, ct);
+        return Ok(new { signedOut = true });
+    }
+
+    [Authorize]
+    [HttpGet("sessions")]
+    public async Task<IActionResult> Sessions(CancellationToken ct) =>
+        Ok((await _sessions.ListAsync(UserId, ct)).Select(s => new
+        {
+            s.Id, s.Device, s.CreatedAt, s.LastSeenAt, current = s.Id == SessionId,
+        }));
+
+    // The UserId condition means nobody can end someone else's session here.
+    [Authorize]
+    [HttpDelete("sessions/{id:guid}")]
+    public async Task<IActionResult> EndSession(Guid id, CancellationToken ct) =>
+        await _sessions.RevokeAsync(s => s.Id == id && s.UserId == UserId, ct) == 1
+            ? Ok(new { ended = true })
+            : Missing("That session has already ended.");
 
 
     // ---- HELPER: entity -> safe DTO (strips password fields) ----

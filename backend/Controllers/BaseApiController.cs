@@ -16,11 +16,11 @@ namespace AiInnovationHub.Api.Controllers;
 
 public abstract class BaseApiController : ControllerBase
 {
-    // The signed-in user's id, read from the JWT claim TokenService writes.
+    // The signed-in user's id, from the server-side session.
     protected Guid UserId =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
             ? id
-            : throw new UnauthorizedAccessException("No valid user id in token.");
+            : throw new UnauthorizedAccessException("No valid session.");
 
     // ---- SHARED RESPONSE SHAPES ----
     // Every controller returned the same two shapes; these name them once.

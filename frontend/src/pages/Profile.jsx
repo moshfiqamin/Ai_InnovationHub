@@ -12,6 +12,7 @@ import { profileApi } from '../services/moduleApi'
 import { describeError } from '../services/api'
 import Banner from '../components/Banner'
 import Avatar from '../components/Avatar'
+import ActiveSessions from '../components/ActiveSessions'
 
 export default function Profile() {
   const { id } = useParams()           // absent = my own profile
@@ -266,6 +267,8 @@ export default function Profile() {
             )}
           </section>
         </div>
+
+        {p.isMe && <ActiveSessions />}
       </div>
     </div>
   )

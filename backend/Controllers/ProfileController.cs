@@ -37,7 +37,7 @@ public class ProfileController : BaseApiController
     }
 
     // A user may only ever edit their own profile — the id comes from the
-    // JWT, never from the request body (NFR4).
+    // session, never from the request body (NFR4).
     [HttpPut]
     public async Task<IActionResult> Update([FromBody] ProfileUpdateRequest req, CancellationToken ct)
     {

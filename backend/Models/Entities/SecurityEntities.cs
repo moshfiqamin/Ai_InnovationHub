@@ -8,7 +8,7 @@ namespace AiInnovationHub.Api.Models.Entities;
 public class CryptoKey
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public string Purpose { get; set; } = string.Empty;     // UserData | PostData | EmailIndex
+    public string Purpose { get; set; } = string.Empty;     // see KeyPurpose
     public string Algorithm { get; set; } = string.Empty;   // RSA | ECC | HMAC
     public int Version { get; set; }
 
@@ -30,6 +30,21 @@ public class LoginChallenge
     public Guid Id { get; set; } = Guid.NewGuid();
     public string TokenHash { get; set; } = string.Empty;   // the token itself is never stored
     public DateTime ExpiresAt { get; set; }
+
+    public Guid UserId { get; set; }
+    public User? User { get; set; }
+}
+
+// ---- LOGIN SESSION: one row per signed-in browser ----
+public class UserSession
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string TokenHash { get; set; } = string.Empty;       // HMAC; the token exists only in the cookie
+    public string UserAgentHash { get; set; } = string.Empty;   // the browser this session belongs to
+    public string Device { get; set; } = string.Empty;          // "Chrome on macOS", encrypted
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime LastSeenAt { get; set; } = DateTime.UtcNow; // for the idle limit
+    public long ExpiresAt { get; set; }                         // Unix seconds; covered by the integrity tag
 
     public Guid UserId { get; set; }
     public User? User { get; set; }

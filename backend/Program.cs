@@ -5,15 +5,13 @@
 //          CORS, dependency injection and the HTTP pipeline.
 // MODULES SERVED: M1 (Authentication), M3 (Dashboard)
 // ============================================================
-using System.Text;
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
 using AiInnovationHub.Api.Security;
 using AiInnovationHub.Api.Services;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -31,7 +29,6 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // Registered against interfaces so implementations can be swapped
 // without touching controllers (NFR8, NFR11).
 // ============================================================
-builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();  // second login step
 
 // ---- SECURITY (CSE447) ----
@@ -66,41 +63,14 @@ builder.Services.AddHttpClient<GroqAiProvider>();
 builder.Services.AddScoped<IAiProvider, ResilientAiProvider>();
 
 // ============================================================
-// 3. AUTHENTICATION — JWT bearer tokens  (M1)
+// 3. AUTHENTICATION AND AUTHORISATION (CSE447 requirements 11, 12)
+// Sessions live on the server; the browser holds only an HttpOnly
+// cookie. AccessControl decides what each role may do.
 // ============================================================
-var jwtSecret = builder.Configuration["Jwt:Secret"]
-    ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
-
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        // Rules every incoming token must satisfy before [Authorize] passes.
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer           = true,
-            ValidateAudience         = true,
-            ValidateLifetime         = true,   // rejects expired tokens (NFR14)
-            ValidateIssuerSigningKey = true,
-            ValidIssuer   = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
-            ClockSkew = TimeSpan.Zero,         // no grace period past expiry
-        };
-
-        // Also refuse tokens issued before two-step login existed.
-        options.Events = new JwtBearerEvents
-        {
-            OnTokenValidated = context =>
-            {
-                if (context.Principal?.HasClaim(TokenService.TwoFactorClaim, "true") != true)
-                    context.Fail("Two-step authentication is required.");
-                return Task.CompletedTask;
-            },
-        };
-    });
-
-builder.Services.AddAuthorization();
+builder.Services.AddScoped<SessionManager>();
+builder.Services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null);
+builder.Services.AddAccessControl();
 
 // ============================================================
 // 4. CORS — allow the Vite dev server to call this API
@@ -202,8 +172,9 @@ if (args is ["make-admin" or "reset-2fa", var targetEmail])
     if (args[0] == "make-admin") user.Role = "Admin";
     else { user.TwoFactorEnabled = false; user.TotpSecret = null; user.CodeLockedUntil = null; user.FailedCodeCount = 0; }
     db.SaveChanges();
+    db.UserSessions.Where(s => s.UserId == user.Id).ExecuteDelete();   // sign in again with the new rights
     Console.WriteLine(args[0] == "make-admin"
-        ? $"{targetEmail} is now an Admin. Log out and back in to use it."
+        ? $"{targetEmail} is now an Admin and must sign in again."
         : $"{targetEmail} will set up a new authenticator at the next login.");
     return;
 }
@@ -224,8 +195,18 @@ app.Use(async (context, next) =>
     }
 });
 
+// Private data must not stay in a browser or proxy cache.
+app.Use((context, next) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers.XFrameOptions = "DENY";
+    return next();
+});
+
 app.UseCors(DevCors);
 app.UseAuthentication();   // who are you?  (must come before authorization)
+app.UseMiddleware<CsrfMiddleware>();   // did our own page send this?
 app.UseAuthorization();    // are you allowed?
 app.MapControllers();
 
@@ -238,6 +219,6 @@ app.MapGet("/api/health", () => Results.Ok(new
                       "M7 Community", "M8 AI", "M9 Challenges", "M10 Mentor/Investor",
                       "M11 Analytics", "M12 Notifications", "M13 Profile", "M14 Admin" },
     time = DateTime.UtcNow,
-}));
+})).AllowAnonymous();
 
 app.Run();

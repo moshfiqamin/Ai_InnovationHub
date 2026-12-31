@@ -82,7 +82,11 @@ public static class CriticalData
             [nameof(ContentReport.TargetPreview), nameof(ContentReport.Reason), nameof(ContentReport.AiReason)],
             [nameof(ContentReport.TargetId), nameof(ContentReport.Status)]),
 
-        // ---- LOGIN STATE: hashes only, sealed ----
+        // ---- LOGIN STATE ----
+        // Tokens are stored as hashes. Sealing the owner stops someone from
+        // pointing their own session at another account.
+        Entity<UserSession>(KeyPurpose.UserData, [nameof(UserSession.Device)],
+            [nameof(UserSession.UserId), nameof(UserSession.TokenHash), nameof(UserSession.UserAgentHash), nameof(UserSession.ExpiresAt)]),
         Entity<LoginChallenge>(KeyPurpose.UserData, [], [nameof(LoginChallenge.UserId), nameof(LoginChallenge.TokenHash)]),
     ];
 

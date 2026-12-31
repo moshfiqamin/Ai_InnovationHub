@@ -8,6 +8,7 @@
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
 using AiInnovationHub.Api.Models.Entities;
+using AiInnovationHub.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Services;
@@ -23,14 +24,6 @@ public class AdminService : IAdminService
 {
     private readonly AppDbContext _db;
     private readonly INotificationService _notify;
-
-    // Every role an administrator may assign — the three privileged
-    // ones the sign-up form deliberately withholds, plus the public set.
-    public static readonly string[] AssignableRoles =
-    {
-        "Innovator", "Researcher", "Entrepreneur", "Mentor", "Investor",
-        "Organization", "Judge", "Moderator", "Admin",
-    };
 
     public AdminService(AppDbContext db, INotificationService notify)
     {
@@ -102,14 +95,14 @@ public class AdminService : IAdminService
     public async Task<(bool, string)> SetRoleAsync(Guid targetUserId, Guid adminId, string role,
                                                    CancellationToken ct = default)
     {
-        if (!AssignableRoles.Contains(role)) return (false, "That is not a valid role.");
+        if (!AccessControl.AllRoles.Contains(role)) return (false, "That is not a valid role.");
 
         var target = await _db.Users.FirstOrDefaultAsync(u => u.Id == targetUserId, ct);
         if (target is null) return (false, "That account does not exist.");
 
         // An admin must not demote themselves — doing so could leave the
         // platform with no administrator at all.
-        if (targetUserId == adminId && role != "Admin")
+        if (targetUserId == adminId && role != AccessControl.Admin)
             return (false, "You cannot change your own admin role.");
 
         target.Role = role;

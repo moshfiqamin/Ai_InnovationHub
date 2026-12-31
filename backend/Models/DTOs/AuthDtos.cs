@@ -56,7 +56,7 @@ public class VerifyCodeRequest
 }
 
 // ---- OUTGOING: password accepted, second factor still needed ----
-// Deliberately contains no JWT and no account details.
+// Deliberately contains no session and no account details.
 public class TwoFactorChallengeDto
 {
     public bool TwoFactorRequired { get; set; } = true;
@@ -79,7 +79,9 @@ public class UserDto
 // ---- OUTGOING: successful login/registration ----
 public class AuthResponse
 {
-    public string Token { get; set; } = string.Empty;  // JWT
+    // Sent back in the X-CSRF-Token header. The session token is NOT here:
+    // it exists only in the HttpOnly cookie.
+    public string CsrfToken { get; set; } = string.Empty;
     public UserDto User { get; set; } = new();
 }
 

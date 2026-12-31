@@ -101,6 +101,7 @@ public class AppDbContext : DbContext
     // ---- Security: key management and two-step login ----
     public DbSet<CryptoKey> CryptoKeys => Set<CryptoKey>();
     public DbSet<LoginChallenge> LoginChallenges => Set<LoginChallenge>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -389,6 +390,15 @@ public class AppDbContext : DbContext
             e.Property(k => k.Purpose).HasMaxLength(30);
             e.Property(k => k.Algorithm).HasMaxLength(10);
             e.Property(k => k.Status).HasMaxLength(10);
+        });
+
+        b.Entity<UserSession>(e =>
+        {
+            e.HasIndex(s => s.TokenHash).IsUnique();
+            e.Property(s => s.TokenHash).HasMaxLength(64);
+            e.Property(s => s.UserAgentHash).HasMaxLength(64);
+            e.HasOne(s => s.User).WithMany()
+             .HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<LoginChallenge>(e =>

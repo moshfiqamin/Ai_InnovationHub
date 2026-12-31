@@ -11,10 +11,14 @@
 set -uo pipefail
 
 API="http://localhost:5099/api"
-DB="ai_innovationhub"
+BACKEND="$(cd "$(dirname "$0")/backend" && pwd)"
+# The same database the backend uses. Run with DB=name to override.
+DB="${DB:-$(cat "$BACKEND/appsettings.json" "$BACKEND/appsettings.Development.json" 2>/dev/null \
+            | sed -n 's/.*[;"]Database=\([^;"]*\).*/\1/p' | tail -1)}"
 STAMP=$(date +%s)
 REQ=/tmp/aih_req.json
 RES=/tmp/aih_res.json
+HEADERS=/tmp/aih_headers.txt
 PASS=0; FAIL=0; WARN=0
 
 green() { printf '\033[32m%s\033[0m\n' "$1"; }
@@ -33,12 +37,13 @@ check() {
 write_json() { cat > "$REQ"; }
 
 # post <endpoint>            -> echoes HTTP status, response saved to $RES
-# Sends Authorization once TOKEN exists. The auth endpoints are anonymous,
-# so an empty TOKEN early in the run is harmless.
+# Sends the session cookie and CSRF token once TOKEN exists. The auth
+# endpoints are anonymous, so an empty TOKEN early in the run is harmless.
+COOKIE="__Host-ideavault"
 post() {
   if [ -n "${TOKEN:-}" ]; then
     curl -s -o "$RES" -w "%{http_code}" -X POST "$API/$1" \
-         -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
+         -H "Content-Type: application/json" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" \
          --data-binary "@$REQ"
   else
     curl -s -o "$RES" -w "%{http_code}" -X POST "$API/$1" \
@@ -49,14 +54,14 @@ post() {
 # put <endpoint>             -> echoes HTTP status, body from $REQ, auth included
 put() {
   curl -s -o "$RES" -w "%{http_code}" -X PUT "$API/$1" \
-       -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" \
+       -H "Content-Type: application/json" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" \
        --data-binary "@$REQ"
 }
 
 # get <endpoint> [token]     -> echoes HTTP status, response saved to $RES
 get() {
   if [ $# -ge 2 ] && [ -n "$2" ]; then
-    curl -s -o "$RES" -w "%{http_code}" --max-time 45 "$API/$1" -H "Authorization: Bearer $2"
+    curl -s -o "$RES" -w "%{http_code}" --max-time 45 "$API/$1" -H "Cookie: $COOKIE=$2"
   else
     curl -s -o "$RES" -w "%{http_code}" --max-time 45 "$API/$1"
   fi
@@ -108,7 +113,16 @@ PY
 # verify_code <challenge token> <code> -> second login step, echoes HTTP status
 verify_code() {
   printf '{"challengeToken":"%s","code":"%s"}' "$1" "$2" > "$REQ"
-  post auth/2fa/verify
+  # No cookie is sent: a login ends the session of the browser it runs in.
+  curl -s -o "$RES" -D "$HEADERS" -w "%{http_code}" -X POST "$API/auth/2fa/verify" \
+       -H "Content-Type: application/json" --data-binary "@$REQ"
+}
+
+# use_session -> TOKEN and CSRF of the login that just succeeded
+use_session() {
+  TOKEN=$(tr -d '\r' < "$HEADERS" | sed -n "s/^[Ss]et-[Cc]ookie: $COOKIE=\([^;]*\).*/\1/p")
+  CSRF=$(field csrfToken)
+  COOKIE_FLAGS=$(grep -i "^set-cookie: $COOKIE=" "$HEADERS" | tr 'A-Z' 'a-z')
 }
 
 # Accounts created by this run, removed at the end. E-mails are encrypted, so
@@ -133,6 +147,7 @@ fi
 check "API health endpoint responds" "$(get health)" "200"
 
 EMAIL="tester_${STAMP}@example.com"
+CSRF=""
 TOKEN=""   # populated after login; post() adds it once set
 
 # ============================================================
@@ -163,15 +178,15 @@ write_json <<EOF
 {"fullName":"Test Person","email":"$EMAIL","password":"secret123","role":"Innovator"}
 EOF
 check "Valid registration accepted" "$(post auth/register)" "200"
-check "  ...but no JWT before the second factor" "$(field token)" "MISSING"
+check "  ...but no session before the second factor" "$(field csrfToken)" "MISSING"
 check "  ...asks for authenticator setup" "$(field setupRequired)" "True"
 CHALLENGE=$(field challengeToken); SECRET=$(field secret)
 check "Wrong 2FA code rejected" "$(verify_code "$CHALLENGE" 000000)" "400"
 LAST_CODE=$(totp "$SECRET")
 check "Correct 2FA code accepted" "$(verify_code "$CHALLENGE" "$LAST_CODE")" "200"
 remember_user
-TOKEN=$(field token)
-check "  ...returns a JWT" "$([ "$TOKEN" != MISSING ] && [ -n "$TOKEN" ] && echo yes || echo no)" "yes"
+use_session
+check "  ...sets a session cookie" "${#TOKEN}" "64"
 check "  ...returns the user's role" "$(field user.role)" "Innovator"
 check "  ...never returns a password hash" "$(field user.passwordHash)" "MISSING"
 
@@ -216,12 +231,12 @@ write_json <<EOF
 {"email":"$EMAIL","password":"secret123"}
 EOF
 check "Correct credentials accepted" "$(post auth/login)" "200"
-check "  ...but password alone gives no JWT" "$(field token)" "MISSING"
+check "  ...but password alone gives no session" "$(field csrfToken)" "MISSING"
 check "  ...secret is not shown again" "$(field secret)" "None"
 CHALLENGE=$(field challengeToken)
 check "An already used 2FA code is rejected" "$(verify_code "$CHALLENGE" "$LAST_CODE")" "400"
 check "A fresh 2FA code completes the login" "$(verify_code "$CHALLENGE" "$(totp "$SECRET" 1)")" "200"
-TOKEN=$(field token)
+use_session
 check "A used challenge cannot be replayed" "$(verify_code "$CHALLENGE" "$(totp "$SECRET" 1)")" "400"
 
 write_json <<EOF
@@ -250,7 +265,7 @@ head2 "5. M1 — PROTECTED ROUTES  (NFR2)"
 # ============================================================
 check "/auth/me without token  -> 401" "$(get auth/me)" "401"
 check "/auth/me with token     -> 200" "$(get auth/me "$TOKEN")" "200"
-check "  ...returns the right account" "$(field email)" "$EMAIL"
+check "  ...returns the right account" "$(field user.email)" "$EMAIL"
 check "Tampered token rejected" "$(get auth/me "${TOKEN}tampered")" "401"
 
 # ============================================================
@@ -310,14 +325,14 @@ get feed "$TOKEN" >/dev/null
 IDEA_ID=$(field 0.id)
 
 # like -> unlike -> like, confirming the toggle
-curl -s -o "$RES" -X POST "$API/feed/$IDEA_ID/like" -H "Authorization: Bearer $TOKEN" >/dev/null
+curl -s -o "$RES" -X POST "$API/feed/$IDEA_ID/like" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" >/dev/null
 L1=$(field active)
-curl -s -o "$RES" -X POST "$API/feed/$IDEA_ID/like" -H "Authorization: Bearer $TOKEN" >/dev/null
+curl -s -o "$RES" -X POST "$API/feed/$IDEA_ID/like" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" >/dev/null
 L2=$(field active)
 check "F4 like toggles on"  "$L1" "True"
 check "F4 like toggles off" "$L2" "False"
 
-curl -s -o "$RES" -X POST "$API/feed/$IDEA_ID/bookmark" -H "Authorization: Bearer $TOKEN" >/dev/null
+curl -s -o "$RES" -X POST "$API/feed/$IDEA_ID/bookmark" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" >/dev/null
 check "F4 bookmark toggles on" "$(field active)" "True"
 check "/feed/bookmarks -> 200" "$(get feed/bookmarks "$TOKEN")" "200"
 
@@ -372,7 +387,7 @@ echo "  (live AI calls — this can take 10-30 seconds)"
 # 503 here is CORRECT behaviour, not a defect: it is how the app reports
 # that the AI provider is rate-limited or unreachable (NFR10). Treat it as
 # a warning so an exhausted free-tier quota does not read as a broken build.
-AI_CODE=$(curl -s -o "$RES" -w "%{http_code}" --max-time 60 -X POST "$API/ideas/$TEST_IDEA/analyze" -H "Authorization: Bearer $TOKEN")
+AI_CODE=$(curl -s -o "$RES" -w "%{http_code}" --max-time 60 -X POST "$API/ideas/$TEST_IDEA/analyze" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF")
 if [ "$AI_CODE" = "200" ]; then
   green "  PASS  F2  AI analysis returned 200"; PASS=$((PASS+1))
   ANALYSIS_LEN=$(python3 -c "
@@ -388,7 +403,7 @@ else
   red "  FAIL  F2  AI analysis returned $AI_CODE (expected 200 or 503)"; FAIL=$((FAIL+1))
 fi
 
-SWOT_CODE=$(curl -s -o "$RES" -w "%{http_code}" --max-time 60 -X POST "$API/ideas/$TEST_IDEA/swot" -H "Authorization: Bearer $TOKEN")
+SWOT_CODE=$(curl -s -o "$RES" -w "%{http_code}" --max-time 60 -X POST "$API/ideas/$TEST_IDEA/swot" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF")
 if [ "$SWOT_CODE" = "200" ]; then
   green "  PASS  F11 SWOT returned 200"; PASS=$((PASS+1))
   for K in strengths weaknesses opportunities threats; do
@@ -473,20 +488,20 @@ write_json <<EOF
 EOF
 check "Create a milestone" "$(post "projects/$TEST_PROJ/milestones")" "200"
 TEST_MS=$(field id)
-check "Toggle milestone complete" "$(curl -s -o "$RES" -w "%{http_code}" -X PUT "$API/projects/milestones/$TEST_MS/toggle" -H "Authorization: Bearer $TOKEN")" "200"
+check "Toggle milestone complete" "$(curl -s -o "$RES" -w "%{http_code}" -X PUT "$API/projects/milestones/$TEST_MS/toggle" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF")" "200"
 
 echo "test upload $STAMP" > /tmp/aih_upload.txt
 check "F10 upload an allowed file" \
-  "$(curl -s -o "$RES" -w "%{http_code}" -X POST "$API/projects/$TEST_PROJ/files" -H "Authorization: Bearer $TOKEN" -F "file=@/tmp/aih_upload.txt")" "200"
+  "$(curl -s -o "$RES" -w "%{http_code}" -X POST "$API/projects/$TEST_PROJ/files" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" -F "file=@/tmp/aih_upload.txt")" "200"
 TEST_FILE=$(field id)
 check "  size label rendered" "$([ "$(field sizeLabel)" != MISSING ] && echo ok || echo no)" "ok"
 
 echo 'echo pwned' > /tmp/aih_upload.sh
 check "F10 disallowed extension rejected" \
-  "$(curl -s -o "$RES" -w "%{http_code}" -X POST "$API/projects/$TEST_PROJ/files" -H "Authorization: Bearer $TOKEN" -F "file=@/tmp/aih_upload.sh")" "400"
+  "$(curl -s -o "$RES" -w "%{http_code}" -X POST "$API/projects/$TEST_PROJ/files" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" -F "file=@/tmp/aih_upload.sh")" "400"
 
 check "F10 download by a member" \
-  "$(curl -s -o /tmp/aih_dl.txt -w "%{http_code}" "$API/projects/files/$TEST_FILE" -H "Authorization: Bearer $TOKEN")" "200"
+  "$(curl -s -o /tmp/aih_dl.txt -w "%{http_code}" "$API/projects/files/$TEST_FILE" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF")" "200"
 check "  downloaded bytes match" "$(diff -q /tmp/aih_upload.txt /tmp/aih_dl.txt >/dev/null && echo same || echo different)" "same"
 rm -f /tmp/aih_upload.txt /tmp/aih_upload.sh /tmp/aih_dl.txt
 
@@ -500,7 +515,7 @@ EOF
 check "Create a community" "$(post communities)" "200"
 TEST_COMM=$(field id)
 
-# The unique index on Name must reject a second one.
+# The unique index on NameIndex must reject a second one.
 check "Duplicate community name rejected" "$(post communities)" "409"
 check "  with a clear message" "$(field message)" "A community with that name already exists."
 
@@ -522,9 +537,9 @@ check "  ...edit is saved and decrypted on read" "$(field 0.title)" "Edited test
 check "Posts are stored as ECC ciphertext" \
   "$(sqlq "SELECT COUNT(*) FROM \"CommunityPosts\" WHERE \"Title\" NOT LIKE 'enc\$ECC\$%' OR \"Content\" NOT LIKE 'enc\$ECC\$%';")" "0"
 
-curl -s -o "$RES" -X POST "$API/communities/posts/$TEST_POST/upvote" -H "Authorization: Bearer $TOKEN" >/dev/null
+curl -s -o "$RES" -X POST "$API/communities/posts/$TEST_POST/upvote" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" >/dev/null
 check "F5 post upvote toggles on" "$(field active)" "True"
-curl -s -o "$RES" -X POST "$API/communities/posts/$TEST_POST/upvote" -H "Authorization: Bearer $TOKEN" >/dev/null
+curl -s -o "$RES" -X POST "$API/communities/posts/$TEST_POST/upvote" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" >/dev/null
 check "F5 post upvote toggles off" "$(field active)" "False"
 
 write_json <<EOF
@@ -555,7 +570,7 @@ check "  results array present" "$([ "$(count results)" != MISSING ] && echo ok 
 # ============================================================
 head2 "18. M5/M8 — F12 BUSINESS MODEL GENERATOR"
 # ============================================================
-BM_CODE=$(curl -s -o "$RES" -w "%{http_code}" --max-time 60 -X POST "$API/ideas/$TEST_IDEA/business-model" -H "Authorization: Bearer $TOKEN")
+BM_CODE=$(curl -s -o "$RES" -w "%{http_code}" --max-time 60 -X POST "$API/ideas/$TEST_IDEA/business-model" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF")
 if [ "$BM_CODE" = "200" ]; then
   green "  PASS  F12 business model returned 200"; PASS=$((PASS+1))
   check "  has a value proposition" "$([ "$(field valueProposition)" != MISSING ] && echo ok || echo no)" "ok"
@@ -614,7 +629,7 @@ check "/notifications without token -> 401" "$(get notifications)" "401"
 check "/notifications with token    -> 200" "$(get notifications "$TOKEN")" "200"
 check "/notifications/count -> 200" "$(get notifications/count "$TOKEN")" "200"
 check "  unread count present" "$([ "$(field unread)" != MISSING ] && echo ok || echo no)" "ok"
-check "Mark all read" "$(curl -s -o "$RES" -w "%{http_code}" -X PUT "$API/notifications/read-all" -H "Authorization: Bearer $TOKEN")" "200"
+check "Mark all read" "$(curl -s -o "$RES" -w "%{http_code}" -X PUT "$API/notifications/read-all" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF")" "200"
 get notifications/count "$TOKEN" >/dev/null
 check "  unread is now zero" "$(field unread)" "0"
 
@@ -630,7 +645,7 @@ check "  isMe true on own profile" "$(field isMe)" "True"
 write_json <<EOF
 {"fullName":"Test Person","bio":"Updated by the automated suite.","headline":"Tester","location":"Nowhere","website":"","skills":"testing","interests":"automation","expertise":"","investmentFocus":"","isAvailableForMentoring":false}
 EOF
-check "Update own profile" "$(curl -s -o "$RES" -w "%{http_code}" -X PUT "$API/profile" -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN" --data-binary "@$REQ")" "200"
+check "Update own profile" "$(curl -s -o "$RES" -w "%{http_code}" -X PUT "$API/profile" -H "Content-Type: application/json" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF" --data-binary "@$REQ")" "200"
 get profile "$TOKEN" >/dev/null
 check "  headline saved" "$(field headline)" "Tester"
 
@@ -659,16 +674,133 @@ EOF
 check "Report on missing content rejected" "$(post moderation/report)" "400"
 
 # ============================================================
-head2 "25. CLEANUP"
+head2 "25. CSE447 — REQUIREMENT 7: ALL CRITICAL DATA IS ENCRYPTED"
+# ============================================================
+# Every name this run typed in contains $STAMP, so a dump of the database
+# must not contain it anywhere: no table, no column.
+check "Database dump holds no text typed by this run" "$(pg_dump -a "$DB" | grep -c "$STAMP")" "0"
+STORED=$(sqlq "SELECT \"StoredName\" FROM \"ProjectFiles\" WHERE \"Id\"='$TEST_FILE';")
+check "Uploaded file is encrypted on disk" "$(head -c 4 "$BACKEND/uploads/$STORED")" "IVF1"
+check "  ...and does not contain its text" "$(grep -c "test upload" "$BACKEND/uploads/$STORED")" "0"
+check "Private keys are stored wrapped" "$(sqlq "SELECT COUNT(*) FROM \"CryptoKeys\" WHERE LENGTH(\"WrappedPrivateKey\") < 340;")" "0"
+
+# ============================================================
+head2 "26. CSE447 — REQUIREMENT 8: MODIFICATIONS ARE DETECTED (HMAC)"
+# ============================================================
+write_json <<EOF
+{"title":"Second idea $STAMP","problem":"A clearly described problem statement that comfortably exceeds the minimum length.","solution":"A clearly described solution statement that comfortably exceeds the minimum.","category":"Other","tags":"test","publish":false}
+EOF
+check "Create a second idea" "$(post ideas)" "200"
+OTHER_IDEA=$(field id)
+
+# attack <description> <SQL that tampers with the test idea>
+# Reads the idea after the edit, then restores the row.
+attack() {
+  psql -q -d "$DB" -c "DROP TABLE IF EXISTS _saved; CREATE TABLE _saved AS SELECT * FROM \"Ideas\" WHERE \"Id\"='$TEST_IDEA';" >/dev/null 2>&1
+  sqlq "$2" >/dev/null
+  check "Detected: $1" "$(get "ideas/$TEST_IDEA" "$TOKEN")" "409"
+  sqlq "UPDATE \"Ideas\" i SET \"Title\"=s.\"Title\", \"Problem\"=s.\"Problem\", \"IntegrityTag\"=s.\"IntegrityTag\" FROM _saved s WHERE i.\"Id\"=s.\"Id\";" >/dev/null
+  sqlq "DROP TABLE _saved;" >/dev/null
+}
+I="UPDATE \"Ideas\" SET"; W="WHERE \"Id\"='$TEST_IDEA';"
+attack "ciphertext edited"                "$I \"Title\"=overlay(\"Title\" placing 'AAAA' from 20) $W"
+attack "ciphertext replaced by plaintext" "$I \"Title\"='forged' $W"
+attack "two columns swapped"              "$I \"Title\"=\"Problem\", \"Problem\"=\"Title\" $W"
+attack "value copied from another row"    "$I \"Title\"=(SELECT \"Title\" FROM \"Ideas\" WHERE \"Id\"='$OTHER_IDEA') $W"
+attack "integrity tag removed"            "$I \"IntegrityTag\"=NULL $W"
+check "The restored row is accepted again" "$(get "ideas/$TEST_IDEA" "$TOKEN")" "200"
+
+ME=$(echo "${USER_IDS#,}" | cut -d, -f1)
+sqlq "UPDATE \"Users\" SET \"Role\"='Admin' WHERE \"Id\"=$ME;" >/dev/null
+check "Detected: role changed to Admin in the database" "$(get admin/users "$TOKEN")" "401"
+sqlq "UPDATE \"Users\" SET \"Role\"='Innovator' WHERE \"Id\"=$ME;" >/dev/null
+check "The session works again once the role is restored" "$(get auth/me "$TOKEN")" "200"
+
+cp "$BACKEND/uploads/$STORED" /tmp/aih_saved_file; printf 'x' >> "$BACKEND/uploads/$STORED"
+check "Detected: uploaded file edited on disk" "$(get "projects/files/$TEST_FILE" "$TOKEN")" "409"
+cp /tmp/aih_saved_file "$BACKEND/uploads/$STORED"; rm -f /tmp/aih_saved_file
+check "The restored file downloads again" "$(get "projects/files/$TEST_FILE" "$TOKEN")" "200"
+
+# ============================================================
+head2 "27. CSE447 — REQUIREMENT 12: SESSION SECURITY"
+# ============================================================
+for FLAG in httponly secure samesite=strict; do
+  check "Session cookie is $FLAG" "$(echo "$COOKIE_FLAGS" | grep -c "$FLAG")" "1"
+done
+check "Session token is not stored in the database" "$(pg_dump -a "$DB" | grep -c "$TOKEN")" "0"
+check "Responses are not cached" "$(curl -s -o /dev/null -D - "$API/auth/me" -H "Cookie: $COOKIE=$TOKEN" | grep -ci 'cache-control: no-store')" "1"
+
+write_json <<< '{}'
+GOOD=$CSRF
+CSRF="";           check "Change without a CSRF token refused"    "$(put notifications/read-all)" "403"
+CSRF="${GOOD%?}x"; check "Change with a wrong CSRF token refused" "$(put notifications/read-all)" "403"
+CSRF=$GOOD;        check "Change with the right one accepted"     "$(put notifications/read-all)" "200"
+check "List of my sessions" "$(get auth/sessions "$TOKEN")" "200"
+
+# sign_in -> a second, separate session for the same account
+sign_in() {
+  # Codes work once, so forget the last one instead of waiting 30 seconds.
+  sqlq "UPDATE \"Users\" SET \"LastTotpStep\"=0 WHERE \"Id\"=$ME;" >/dev/null
+  write_json <<< "{\"email\":\"$EMAIL\",\"password\":\"secret123\"}"
+  TOKEN=""; post auth/login >/dev/null
+  verify_code "$(field challengeToken)" "$(totp "$SECRET")" >/dev/null
+  use_session
+}
+NEWEST="WHERE \"Id\"=(SELECT \"Id\" FROM \"UserSessions\" WHERE \"UserId\"=$ME ORDER BY \"CreatedAt\" DESC LIMIT 1);"
+FIRST=$TOKEN; FIRST_CSRF=$CSRF
+sign_in
+check "Every login gets a new token" "$([ "$TOKEN" != "$FIRST" ] && [ ${#TOKEN} = 64 ] && echo yes || echo no)" "yes"
+check "Stolen cookie used from another browser refused" \
+  "$(curl -s -o /dev/null -w "%{http_code}" "$API/auth/me" -A "Attacker/1.0" -H "Cookie: $COOKIE=$TOKEN")" "401"
+check "  ...and that session is ended for good" "$(get auth/me "$TOKEN")" "401"
+sign_in
+sqlq "UPDATE \"UserSessions\" SET \"LastSeenAt\"=now() - interval '21 minutes' $NEWEST" >/dev/null
+check "Session idle for over 20 minutes refused" "$(get auth/me "$TOKEN")" "401"
+sign_in
+sqlq "UPDATE \"UserSessions\" SET \"ExpiresAt\"=\"ExpiresAt\"+99999 $NEWEST" >/dev/null
+check "Session lifetime extended in the database refused" "$(get auth/me "$TOKEN")" "401"
+sign_in
+check "Log out" "$(post auth/logout)" "200"
+check "  ...the old cookie is useless afterwards" "$(get auth/me "$TOKEN")" "401"
+TOKEN=$FIRST; CSRF=$FIRST_CSRF
+check "Other sessions are not affected" "$(get auth/me "$TOKEN")" "200"
+
+# ============================================================
+head2 "28. CSE447 — REQUIREMENTS 9-11: ALGORITHMS AND ROLES"
+# ============================================================
+write_json <<< '{}'
+check "Regular user cannot run the integrity check" "$(post security/integrity-scan)" "403"
+check "Regular user cannot sign others out" "$(curl -s -o "$RES" -w "%{http_code}" -X DELETE "$API/admin/users/$(echo "$ME" | tr -d "'")/sessions" -H "Cookie: $COOKIE=$TOKEN" -H "X-CSRF-Token: $CSRF")" "403"
+check "Unknown address without a session -> 401" "$(get no/such/route)" "401"
+
+(cd "$BACKEND" && ASPNETCORE_ENVIRONMENT=Development dotnet bin/Debug/net10.0/AiInnovationHub.Api.dll make-admin "$EMAIL" >/dev/null 2>&1)
+check "Promotion ends existing sessions" "$(get auth/me "$TOKEN")" "401"
+sign_in
+check "Administrator can list users" "$(get admin/users "$TOKEN")" "200"
+check "Security overview" "$(get security/overview "$TOKEN")" "200"
+check "  user information uses RSA" "$(field algorithms.0.algorithm)" "RSA"
+check "  posts use ECC"             "$(field algorithms.1.algorithm)" "ECC"
+write_json <<< '{}'
+check "Full integrity check" "$(post security/integrity-scan)" "200"
+check "  finds no modified data" "$(count problems)" "0"
+check "Rotate the ECC key" "$(post keys/PostData/rotate)" "200"
+check "  data stays readable" "$(get "ideas/$TEST_IDEA" "$TOKEN")" "200"
+check "Check again after the rotation" "$(post security/integrity-scan)" "200"
+check "  every tag is still valid" "$(count problems)" "0"
+sqlq "UPDATE \"Ideas\" SET \"Title\"='forged' WHERE \"Id\"='$OTHER_IDEA';" >/dev/null
+post security/integrity-scan >/dev/null
+check "The check reports a forged row" "$(field problems.0.id)" "$OTHER_IDEA"
+
+# ============================================================
+head2 "29. CLEANUP"
 # ============================================================
 IDS="${USER_IDS#,}"
 sqlq "DELETE FROM \"ContentReports\" WHERE \"ReporterId\" IN ($IDS);" >/dev/null
-sqlq "DELETE FROM \"Communities\" WHERE \"Name\" LIKE '%$STAMP%';" >/dev/null
-sqlq "DELETE FROM \"Challenges\" WHERE \"Title\" LIKE '%$STAMP%';" >/dev/null
-# Ideas, projects and comments are removed with their author.
+# Ideas, projects, communities, challenges and comments are removed with their author.
 REMOVED=$(sqlq "WITH d AS (DELETE FROM \"Users\" WHERE \"Id\" IN ($IDS) RETURNING 1) SELECT COUNT(*) FROM d;")
 green "  Removed $REMOVED temporary test account(s), plus test ideas/projects/comments"
-rm -f "$REQ" "$RES"
+rm -f "$REQ" "$RES" "$HEADERS"
+rm -f "$BACKEND/uploads/${STORED:-none}"
 
 # ============================================================
 printf '\n\033[1m================= RESULT =================\033[0m\n'

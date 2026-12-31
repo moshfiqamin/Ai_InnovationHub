@@ -21,6 +21,7 @@ import EmptyState from '../components/EmptyState'
 import PageShell from '../components/PageShell'
 import Tabs from '../components/Tabs'
 import KeyManagement from '../components/KeyManagement'
+import SecurityOverview from '../components/SecurityOverview'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend)
 
@@ -67,6 +68,12 @@ export default function Admin() {
     catch (err) { setError(describeError(err, 'Could not change that role.')) }
   }
 
+  async function endSessions(u) {
+    if (!window.confirm(`Sign ${u.fullName} out of every browser?`)) return
+    try { const r = await adminApi.endSessions(u.id); flash(`${r.ended} session(s) ended.`) }
+    catch (err) { setError(describeError(err, 'Could not end those sessions.')) }
+  }
+
   async function resolve(id, action) {
     if (action === 'remove' && !window.confirm('Permanently delete this content?')) return
     try { await adminApi.resolve(id, action); await load(); flash(`Report ${action === 'remove' ? 'actioned' : 'dismissed'}.`) }
@@ -95,8 +102,9 @@ export default function Admin() {
         <Banner tone="success">{notice}</Banner>
         <Banner>{error}</Banner>
 
-        <Tabs items={isAdmin ? ['Overview', 'Users', 'Moderation', 'Keys'] : ['Moderation']} value={tab} onChange={setTab} className="mb-6" />
+        <Tabs items={isAdmin ? ['Overview', 'Users', 'Moderation', 'Keys', 'Security'] : ['Moderation']} value={tab} onChange={setTab} className="mb-6" />
         {tab === 'Keys' && isAdmin && <KeyManagement />}
+        {tab === 'Security' && isAdmin && <SecurityOverview />}
 
         {/* ================= OVERVIEW ================= */}
         {tab === 'Overview' && stats && (
@@ -174,9 +182,12 @@ export default function Admin() {
                     {/* The only route by which a privileged role is granted */}
                     <select value={u.role} onChange={e => setRole(u.id, e.target.value)}
                       aria-label={`Role for ${u.fullName}`}
-                      className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white">
+                      className="text-sm min-h-[44px] border border-slate-200 rounded-lg px-2 py-1.5 bg-white">
                       {ALL_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                     </select>
+                    <button onClick={() => endSessions(u)} className="btn-ghost min-h-[44px] !py-2 !px-4 text-sm">
+                      Sign out
+                    </button>
                   </li>
                 ))}
               </ul>

@@ -4,7 +4,7 @@
 // FEATURES:
 //   F19 — Analytics Dashboard            GET /api/dashboard/summary
 //   F18 — AI Personalized Recommendation GET /api/dashboard/recommendations
-// PURPOSE: Both endpoints require a valid JWT. The controller only
+// PURPOSE: Both endpoints require a valid session. The controller only
 //          resolves the caller's identity and delegates the real work
 //          to DashboardService (MVC separation).
 // ============================================================

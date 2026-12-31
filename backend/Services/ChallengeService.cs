@@ -10,6 +10,7 @@
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
 using AiInnovationHub.Api.Models.Entities;
+using AiInnovationHub.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Services;
@@ -28,14 +29,6 @@ public class ChallengeService : IChallengeService
 {
     private readonly AppDbContext _db;
     private readonly INotificationService _notify;
-
-    // Roles permitted to CREATE and own challenges (M9).
-    private static readonly string[] OrganiserRoles = { "Organization", "Admin" };
-
-    // Roles permitted to SCORE submissions. A Judge is granted this by an
-    // administrator so an organisation can bring in an external panel
-    // without handing over ownership of the challenge itself.
-    private static readonly string[] JudgingRoles = { "Judge", "Admin" };
 
     public ChallengeService(AppDbContext db, INotificationService notify)
     {
@@ -68,7 +61,7 @@ public class ChallengeService : IChallengeService
     public async Task<(Guid?, string)> CreateAsync(Guid userId, ChallengeRequest req, CancellationToken ct = default)
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (user is null || !OrganiserRoles.Contains(user.Role))
+        if (user is null || !AccessControl.Can(user.Role, Permission.CreateChallenges))
             return (null, "Only Organization or Admin accounts can create challenges.");
 
         if (req.Deadline <= DateTime.UtcNow)
@@ -156,7 +149,7 @@ public class ChallengeService : IChallengeService
         var isOwner = submission.Challenge?.CreatedById == userId;
         // Three ways to earn the right to score: you created the challenge,
         // you hold the Judge role, or you are an administrator.
-        if (user is null || (!isOwner && !JudgingRoles.Contains(user.Role)))
+        if (user is null || (!isOwner && !AccessControl.Can(user.Role, Permission.JudgeChallenges)))
             return (false, "Only the challenge organiser, an assigned Judge, or an administrator can score submissions.");
 
         submission.Score = req.Score;
@@ -185,7 +178,7 @@ public class ChallengeService : IChallengeService
             CreatedByName = c.CreatedBy?.FullName ?? "Unknown",
             SubmissionCount = await _db.ChallengeSubmissions.CountAsync(s => s.ChallengeId == c.Id, ct),
             JoinedByMe = await _db.ChallengeSubmissions.AnyAsync(s => s.ChallengeId == c.Id && s.UserId == userId, ct),
-            CanManage = c.CreatedById == userId || JudgingRoles.Contains(user?.Role ?? ""),
+            CanManage = c.CreatedById == userId || AccessControl.Can(user?.Role, Permission.JudgeChallenges),
             DaysLeft = Math.Max(0, daysLeft),
         };
     }

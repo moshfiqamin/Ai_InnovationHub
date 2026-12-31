@@ -10,14 +10,14 @@ export default function Tabs({ items, value, onChange, className = '' }) {
   const normalised = items.map(i => (typeof i === 'string' ? { value: i, label: i } : i))
 
   return (
-    <div role="tablist" className={`flex gap-1 bg-slate-100 p-1 rounded-lg w-fit ${className}`}>
+    <div role="tablist" className={`flex gap-1 bg-slate-100 p-1 rounded-lg w-fit max-w-full overflow-x-auto ${className}`}>
       {normalised.map(t => (
         <button
           key={t.value}
           role="tab"
           aria-selected={value === t.value}
           onClick={() => onChange(t.value)}
-          className={`px-4 py-2 rounded-md text-sm font-semibold transition ${
+          className={`px-4 py-2 min-h-[44px] whitespace-nowrap rounded-md text-sm font-semibold transition ${
             value === t.value ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
           }`}
         >

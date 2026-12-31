@@ -5,7 +5,7 @@
 //   Step 1  correct password      -> StartAsync returns a short-lived
 //                                    challenge token, NOT a login token
 //   Step 2  code from the phone   -> VerifyAsync returns the user, and
-//                                    only then is a JWT issued
+//                                    only then does a session start
 // PROTECTION:
 //   * a challenge expires after 5 minutes and works once
 //   * 5 wrong codes lock the account's second step for 15 minutes

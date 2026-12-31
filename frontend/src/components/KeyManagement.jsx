@@ -11,7 +11,10 @@ import Banner from './Banner'
 const LABELS = {
   UserData: 'User information',
   PostData: 'Posts and comments',
-  EmailIndex: 'E-mail lookup',
+  FileData: 'Uploaded files',
+  EmailIndex: 'Lookup fingerprints',
+  Integrity: 'Integrity tags',
+  Session: 'Login sessions',
 }
 
 export default function KeyManagement() {
@@ -59,9 +62,9 @@ export default function KeyManagement() {
               k.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
               {k.status}
             </span>
-            {k.status === 'Active' && k.purpose !== 'EmailIndex' && (
+            {k.status === 'Active' && k.algorithm !== 'HMAC' && (
               <button onClick={() => rotate(k.purpose)} disabled={rotating !== ''}
-                className="btn-ghost !py-1.5 !px-3 text-xs">
+                className="btn-ghost min-h-[44px] !py-2 !px-4 text-sm">
                 {rotating === k.purpose ? 'Rotating…' : 'Rotate'}
               </button>
             )}

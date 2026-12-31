@@ -28,6 +28,7 @@ public static class AsymmetricOnlyPolicy
     private static readonly string[] ForbiddenNamespaces =
     [
         "System.Security.Cryptography",       // Aes, RSA, ECDsa, SHA256, HMACSHA256, Rfc2898DeriveBytes ...
+        "Microsoft.IdentityModel", "System.IdentityModel",   // SymmetricSecurityKey, JWT libraries
         "Microsoft.AspNetCore.DataProtection",// AES-based cookie protection
         "Org.BouncyCastle", "NSec", "Sodium", "Konscious", "BCrypt",
     ];

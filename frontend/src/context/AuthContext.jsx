@@ -2,13 +2,13 @@
 // MODULE : M1 — Authentication
 // LAYER  : View support (MVC: V) — shared client state
 // PURPOSE: Holds the logged-in user for the whole app. Exposes
-//          register / login / logout and persists the session so
-//          a page refresh does not log the user out.
+//          register / login / logout and restores the session
+//          after a page refresh.
 // NOTE   : Per the CSE470 guide, login/registration are NOT counted
 //          among the 20 features — this is supporting infrastructure.
 // ============================================================
 import { createContext, useContext, useState, useEffect } from 'react'
-import api from '../services/api'
+import api, { setCsrfToken } from '../services/api'
 
 const AuthContext = createContext(null)
 
@@ -17,20 +17,21 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true) // true while we restore a saved session
 
   // ---- RESTORE SESSION ON APP START ------------------------
-  // Read any previously saved user from localStorage so a refresh
-  // keeps the user signed in (NFR14 Session Management).
+  // The session is an HttpOnly cookie, so ask the server who is signed
+  // in. Nothing about the session is stored where a script could read it.
   useEffect(() => {
-    const saved = localStorage.getItem('aih_user')
-    if (saved) {
-      try { setUser(JSON.parse(saved)) } catch { localStorage.removeItem('aih_user') }
-    }
-    setLoading(false)
+    // Remove tokens left behind by versions that used localStorage.
+    localStorage.removeItem('aih_token')
+    localStorage.removeItem('aih_user')
+
+    api.get('/auth/me')
+      .then(({ data }) => startSession(data))
+      .catch(() => setUser(null))
+      .finally(() => setLoading(false))
   }, [])
 
-  // ---- HELPER: persist a successful auth response -----------
-  function persistSession(data) {
-    localStorage.setItem('aih_token', data.token)
-    localStorage.setItem('aih_user', JSON.stringify(data.user))
+  function startSession(data) {
+    setCsrfToken(data.csrfToken)
     setUser(data.user)
   }
 
@@ -54,17 +55,20 @@ export function AuthProvider({ children }) {
   // Step 2: checks the 6-digit code. Only this starts a session.
   async function verifyCode(challengeToken, code) {
     const { data } = await api.post('/auth/2fa/verify', { challengeToken, code })
-    persistSession(data)
+    startSession(data)
     return data
   }
 
   // ---- LOGOUT ----------------------------------------------
-  // Clears the stored token and user. Nothing server-side to call
-  // because JWTs are stateless.
-  function logout() {
-    localStorage.removeItem('aih_token')
-    localStorage.removeItem('aih_user')
+  // The server deletes the session, so the cookie stops working even if
+  // someone copied it. Returns false if the server could not be reached:
+  // the session is then still alive, and the user must know.
+  async function logout() {
+    try { await api.post('/auth/logout') }
+    catch (err) { if (err.response?.status !== 401) return false }
+    setCsrfToken('')
     setUser(null)
+    return true
   }
 
   const value = { user, loading, register, login, verifyCode, logout, isAuthenticated: !!user }

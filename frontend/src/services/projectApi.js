@@ -41,7 +41,7 @@ export const projectApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
     }).then(r => r.data)
   },
-  // Download needs the JWT, so it goes through axios as a blob rather
+  // Download needs the session, so it goes through axios as a blob rather
   // than a plain <a href> which would arrive unauthenticated.
   downloadFile: (fileId, fileName) =>
     api.get(`/projects/files/${fileId}`, { responseType: 'blob' }).then((r) => {

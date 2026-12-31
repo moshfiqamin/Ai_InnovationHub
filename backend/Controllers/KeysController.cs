@@ -27,14 +27,14 @@ public class KeysController(AppDbContext db, KeyManager keys, EncryptedDataMaint
             .OrderBy(k => k.Purpose)
             .Select(k => new { k.Purpose, k.Algorithm, k.Version, k.PublicKey }).ToListAsync(ct));
 
-    [Authorize(Roles = "Admin")]
+    [RequirePermission(Permission.ManageKeys)]
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct) =>
         Ok(await db.CryptoKeys.AsNoTracking()
             .OrderBy(k => k.Purpose).ThenByDescending(k => k.Version)
             .Select(k => new { k.Purpose, k.Algorithm, k.Version, k.Status, k.CreatedAt, k.RetiredAt }).ToListAsync(ct));
 
-    [Authorize(Roles = "Admin")]
+    [RequirePermission(Permission.ManageKeys)]
     [HttpPost("{purpose}/rotate")]
     public async Task<IActionResult> Rotate(string purpose)
     {

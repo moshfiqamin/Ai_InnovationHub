@@ -65,9 +65,9 @@ export default function Navbar({ showLinks = false }) {
   // over the page the user just navigated to.
   useEffect(() => { setMenuOpen(false) }, [location.pathname])
 
-  function handleLogout() {
-    logout()
-    navigate('/')
+  async function handleLogout() {
+    if (await logout()) navigate('/')
+    else window.alert('The server could not be reached, so you are still signed in. Please try again.')
   }
 
   // Highlight the module you are currently looking at.
