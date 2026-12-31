@@ -421,7 +421,7 @@ export default function ProjectWorkspace() {
                              file:text-sm file:font-semibold file:bg-brand-600 file:text-white
                              hover:file:bg-brand-700 file:cursor-pointer" />
                 <p className="text-xs text-slate-400 mt-2">
-                  Max 10 MB. Documents, images, spreadsheets, archives and text files.
+                  Max 2 MB (each file is RSA-encrypted). Documents, images, spreadsheets, archives and text files.
                 </p>
                 {uploading && <p className="text-sm text-brand-600 mt-2">Uploading…</p>}
               </div>

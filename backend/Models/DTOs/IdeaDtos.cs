@@ -43,6 +43,8 @@ public class IdeaCardDto
     public int Upvotes { get; set; }
     public int CommentCount { get; set; }
     public int Views { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Guid AuthorId { get; set; }   // server-side only: used by the integrity check
     public string AuthorName { get; set; } = string.Empty;
     public string AuthorRole { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }

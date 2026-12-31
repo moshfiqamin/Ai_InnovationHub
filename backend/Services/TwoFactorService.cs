@@ -90,8 +90,7 @@ public class TwoFactorService(AppDbContext db) : ITwoFactorService
         // UPDATE, the same code cannot succeed twice even at the same instant.
         var accepted = step is not null && await account.Where(u => u.LastTotpStep < step)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastTotpStep, step.Value)
-                                      .SetProperty(u => u.FailedCodeCount, 0)
-                                      .SetProperty(u => u.TwoFactorEnabled, true), ct) == 1;
+                                      .SetProperty(u => u.FailedCodeCount, 0), ct) == 1;
         if (!accepted)
         {
             await LockIfExhaustedAsync();
@@ -100,7 +99,13 @@ public class TwoFactorService(AppDbContext db) : ITwoFactorService
 
         // ---- USE UP THE CHALLENGE ----
         var used = await db.LoginChallenges.Where(c => c.Id == challenge.Id).ExecuteDeleteAsync(ct);
-        return used == 1 ? (user, "") : (null, "This sign-in attempt has already been used.");
+        if (used != 1) return (null, "This sign-in attempt has already been used.");
+
+        // Saved through EF, not ExecuteUpdate: this column is covered by the
+        // row's integrity tag, which SaveChanges renews.
+        user.TwoFactorEnabled = true;
+        await db.SaveChangesAsync(ct);
+        return (user, "");
 
         Task LockIfExhaustedAsync() => account
             .Where(u => u.FailedCodeCount >= MaxFailedCodes && u.CodeLockedUntil == null)

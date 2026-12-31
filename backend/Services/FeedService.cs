@@ -69,6 +69,7 @@ public class FeedService : IFeedService
         };
 
         var ideas = await q.Take(50).Select(ToCard).ToListAsync(ct);
+        NoteCards(_db, ideas);
         var ideaIds = ideas.Select(i => i.Id).ToList();
 
         // Fetch this viewer's likes/bookmarks in two queries rather than
@@ -163,6 +164,7 @@ public class FeedService : IFeedService
             .Select(x => x.Idea!)
             .Select(ToCard)
             .ToListAsync(ct);
+        NoteCards(_db, ideas);
 
         var likedIds = await _db.IdeaLikes.Where(l => l.UserId == userId)
                                           .Select(l => l.IdeaId).ToListAsync(ct);
@@ -220,6 +222,17 @@ public class FeedService : IFeedService
         };
     }
 
+    // Cards are projections, not entities, so they are not recorded for the
+    // integrity check automatically. Call this wherever ToCard is used.
+    public static void NoteCards(AppDbContext db, IEnumerable<IdeaCardDto> cards)
+    {
+        foreach (var card in cards)
+        {
+            db.Integrity.NoteRead(typeof(Idea), card.Id);
+            db.Integrity.NoteRead(typeof(User), card.AuthorId);
+        }
+    }
+
     // ---- Entity -> feed card ----
     // An expression rather than a method, so EF loads (and decrypts) only
     // the columns a card shows, not the full text and AI results.
@@ -228,7 +241,7 @@ public class FeedService : IFeedService
         Id = i.Id, Title = i.Title, Summary = i.Summary, Category = i.Category,
         Tags = Format.SplitTags(i.Tags),
         Upvotes = i.Upvotes, Views = i.Views, CommentCount = i.CommentCount,
-        AuthorName = i.Author!.FullName, AuthorRole = i.Author.Role,
+        AuthorId = i.AuthorId, AuthorName = i.Author!.FullName, AuthorRole = i.Author.Role,
         CreatedAt = i.CreatedAt, TimeAgo = Format.TimeAgo(i.PublishedAt ?? i.CreatedAt),
     };
 }

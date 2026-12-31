@@ -9,6 +9,7 @@
 using AiInnovationHub.Api.Models.Entities;
 using AiInnovationHub.Api.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace AiInnovationHub.Api.Data;
 
@@ -16,7 +17,48 @@ public class AppDbContext : DbContext
 {
     private readonly FieldCipher _cipher;
 
-    public AppDbContext(DbContextOptions<AppDbContext> options, FieldCipher cipher) : base(options) => _cipher = cipher;
+    public AppDbContext(DbContextOptions<AppDbContext> options, FieldCipher cipher, IntegrityMac mac) : base(options)
+    {
+        _cipher = cipher;
+        Integrity = new RowIntegrity(this, mac);
+    }
+
+    // Row-level integrity tags (Security/IntegrityMac.cs).
+    public RowIntegrity Integrity { get; }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder options) => options.AddInterceptors(ReadRecorder.Instance);
+
+    // ==========================================================
+    // SAVING
+    // Everything loaded so far is verified first, so tampered data is
+    // never built upon. Changed rows then get a new tag in the same
+    // transaction: a row and its tag are saved together or not at all.
+    // ==========================================================
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        await Integrity.VerifyReadsAsync(ct);
+
+        var changed = ChangeTracker.Entries().Where(NeedsNewTag)
+            .Select(e => (e.Metadata.ClrType, Id: (Guid)e.Property("Id").CurrentValue!)).ToList();
+        if (changed.Count == 0) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+
+        await using var transaction = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(ct) : null;
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+        foreach (var group in changed.GroupBy(c => c.ClrType, c => c.Id))
+            await Integrity.SealAsync(group.Key, group.ToArray(), ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return saved;
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        SaveChangesAsync(acceptAllChangesOnSuccess).GetAwaiter().GetResult();
+
+    // Counters such as Views are not covered by the tag, so changing only
+    // those costs nothing extra.
+    private static bool NeedsNewTag(EntityEntry entry) =>
+        CriticalData.Find(entry.Metadata.ClrType) is { } entity
+        && (entry.State == EntityState.Added
+            || entry.State == EntityState.Modified && entity.Columns.Any(c => entry.Property(c).IsModified));
 
     // ---- TABLES ----
     public DbSet<User> Users => Set<User>();
@@ -158,8 +200,6 @@ public class AppDbContext : DbContext
         b.Entity<ProjectTask>(e =>
         {
             e.HasKey(t => t.Id);
-            e.Property(t => t.Title).IsRequired().HasMaxLength(200);
-
             e.HasOne(t => t.Project).WithMany(p => p.Tasks)
              .HasForeignKey(t => t.ProjectId).OnDelete(DeleteBehavior.Cascade);
             // SetNull: removing a member leaves their tasks in the project
@@ -172,7 +212,6 @@ public class AppDbContext : DbContext
         b.Entity<Milestone>(e =>
         {
             e.HasKey(m => m.Id);
-            e.Property(m => m.Title).IsRequired().HasMaxLength(200);
             e.HasOne(m => m.Project).WithMany(p => p.Milestones)
              .HasForeignKey(m => m.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -181,7 +220,6 @@ public class AppDbContext : DbContext
         b.Entity<ProjectFile>(e =>
         {
             e.HasKey(f => f.Id);
-            e.Property(f => f.FileName).IsRequired().HasMaxLength(260);
             e.Property(f => f.StoredName).IsRequired().HasMaxLength(100);
 
             e.HasOne(f => f.Project).WithMany(p => p.Files)
@@ -194,8 +232,8 @@ public class AppDbContext : DbContext
         b.Entity<Community>(e =>
         {
             e.HasKey(c => c.Id);
-            e.Property(c => c.Name).IsRequired().HasMaxLength(120);
-            e.HasIndex(c => c.Name).IsUnique();   // community names are unique
+            e.Property(c => c.NameIndex).HasMaxLength(64);
+            e.HasIndex(c => c.NameIndex).IsUnique();   // community names are unique
             e.HasOne(c => c.CreatedBy).WithMany()
              .HasForeignKey(c => c.CreatedById).OnDelete(DeleteBehavior.Cascade);
         });
@@ -239,7 +277,6 @@ public class AppDbContext : DbContext
         b.Entity<Challenge>(e =>
         {
             e.HasKey(c => c.Id);
-            e.Property(c => c.Title).IsRequired().HasMaxLength(200);
             e.HasOne(c => c.CreatedBy).WithMany()
              .HasForeignKey(c => c.CreatedById).OnDelete(DeleteBehavior.Cascade);
         });
@@ -261,7 +298,6 @@ public class AppDbContext : DbContext
         b.Entity<MentorshipRequest>(e =>
         {
             e.HasKey(r => r.Id);
-            e.Property(r => r.Message).HasMaxLength(2000);
             // Restrict both sides: EF cannot cascade two paths to Users.
             e.HasOne(r => r.Mentor).WithMany()
              .HasForeignKey(r => r.MentorId).OnDelete(DeleteBehavior.Restrict);
@@ -272,8 +308,6 @@ public class AppDbContext : DbContext
         b.Entity<InvestmentInterest>(e =>
         {
             e.HasKey(i => i.Id);
-            e.Property(i => i.Message).HasMaxLength(2000);
-            e.Property(i => i.Amount).HasPrecision(18, 2);
             e.HasOne(i => i.Investor).WithMany()
              .HasForeignKey(i => i.InvestorId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(i => i.Project).WithMany()
@@ -328,37 +362,26 @@ public class AppDbContext : DbContext
     }
 
     // ==========================================================
-    // SECURITY — WHICH COLUMNS ARE ENCRYPTED, AND WITH WHAT
-    // Personal information uses RSA; posts and any text copied from a
-    // post use elliptic-curve ElGamal. To encrypt another column, add
-    // it here: existing rows are converted at the next startup.
-    // These columns are plain "text" because ciphertext is longer than
-    // the original; length limits are enforced by the DTOs instead.
+    // SECURITY
+    // Security/CriticalData.cs lists every protected column. Encrypted
+    // ones are plain "text" because ciphertext is longer than the
+    // original; length limits are enforced by the DTOs instead.
     // ==========================================================
     private void ConfigureSecurity(ModelBuilder b)
     {
-        // ---- RSA: user information ----
-        Encrypt<User>(b, KeyPurpose.UserData,
-            nameof(User.FullName), nameof(User.Email), nameof(User.Phone), nameof(User.Bio), nameof(User.Headline),
-            nameof(User.Location), nameof(User.Website), nameof(User.Skills), nameof(User.Interests),
-            nameof(User.Expertise), nameof(User.InvestmentFocus), nameof(User.TotpSecret));
-
-        // ---- ECC: posts ----
-        Encrypt<Idea>(b, KeyPurpose.PostData,
-            nameof(Idea.Title), nameof(Idea.Problem), nameof(Idea.Solution), nameof(Idea.Category), nameof(Idea.Tags),
-            nameof(Idea.Summary), nameof(Idea.AiAnalysis), nameof(Idea.SwotJson), nameof(Idea.BusinessModelJson),
-            nameof(Idea.EmbeddingJson));
-        Encrypt<Comment>(b, KeyPurpose.PostData, nameof(Comment.Content));
-        Encrypt<CommunityPost>(b, KeyPurpose.PostData, nameof(CommunityPost.Title), nameof(CommunityPost.Content));
-        Encrypt<PostComment>(b, KeyPurpose.PostData, nameof(PostComment.Content));
-
-        // ---- ECC: places that repeat post text ----
-        // Left in plaintext, these would leak titles the tables above hide.
-        Encrypt<Project>(b, KeyPurpose.PostData, nameof(Project.Title), nameof(Project.Description));
-        Encrypt<ActivityLog>(b, KeyPurpose.PostData, nameof(ActivityLog.Description));
-        Encrypt<Notification>(b, KeyPurpose.PostData, nameof(Notification.Message));
-        Encrypt<ContentReport>(b, KeyPurpose.PostData,
-            nameof(ContentReport.TargetPreview), nameof(ContentReport.Reason), nameof(ContentReport.AiReason));
+        foreach (var entity in CriticalData.Catalogue)
+        {
+            foreach (var name in entity.Encrypted)
+            {
+                var context = FieldCipher.Context(entity.Name, name);
+                var property = b.Entity(entity.Type).Property(name);
+                if (entity.Type.GetProperty(name)!.PropertyType == typeof(string))
+                    property.HasConversion(new EncryptedConverter(_cipher, entity.Purpose, context));
+                else
+                    property.HasConversion(new EncryptedDecimalConverter(_cipher, entity.Purpose, context));
+            }
+            b.Entity(entity.Type).Property<string>(CriticalData.TagColumn).HasMaxLength(44).IsRequired(false);
+        }
 
         b.Entity<CryptoKey>(e =>
         {
@@ -375,11 +398,5 @@ public class AppDbContext : DbContext
             e.HasOne(c => c.User).WithMany()
              .HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
         });
-    }
-
-    private void Encrypt<TEntity>(ModelBuilder b, string purpose, params string[] properties) where TEntity : class
-    {
-        foreach (var name in properties)
-            b.Entity<TEntity>().Property<string>(name).HasConversion(new EncryptedConverter(_cipher, purpose));
     }
 }

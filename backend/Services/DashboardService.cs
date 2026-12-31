@@ -11,6 +11,7 @@
 using System.Text.Json;
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
+using AiInnovationHub.Api.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Services;
@@ -104,6 +105,7 @@ public class DashboardService : IDashboardService
                 Id = i.Id, Title = i.Title, Category = i.Category, Upvotes = i.Upvotes,
             })
             .ToListAsync(ct);
+        foreach (var idea in trending) _db.Integrity.NoteRead(typeof(Idea), idea.Id);
 
         // ---- 5. RECENT ACTIVITY (this user, newest first) ----
         var activityRows = await _db.ActivityLogs.AsNoTracking()

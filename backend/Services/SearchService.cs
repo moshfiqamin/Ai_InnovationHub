@@ -11,6 +11,7 @@
 // ============================================================
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
+using AiInnovationHub.Api.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Services;
@@ -59,7 +60,6 @@ public class SearchService : ISearchService
 
         // Titles, names and profiles are encrypted, so they are matched here
         // after decryption instead of with SQL LIKE.
-        var term = $"%{query.Trim()}%";   // used for communities, which are public
         var results = new List<SearchResultDto>();
 
         // ---- 1. IDEAS: semantic when possible ----
@@ -138,11 +138,8 @@ public class SearchService : ISearchService
         }));
 
         // ---- 4. COMMUNITIES ----
-        var communities = await _db.Communities
-            .Where(c => EF.Functions.ILike(c.Name, term)
-                     || EF.Functions.ILike(c.Description, term)
-                     || EF.Functions.ILike(c.Category, term))
-            .Take(5).ToListAsync(ct);
+        var allCommunities = await _db.Communities.AsNoTracking().ToListAsync(ct);
+        var communities = allCommunities.Where(c => Format.Matches(query, c.Name, c.Description, c.Category)).Take(5);
 
         results.AddRange(communities.Select(c => new SearchResultDto
         {
@@ -151,6 +148,14 @@ public class SearchService : ISearchService
         }));
 
         response.Results = results.OrderByDescending(r => r.Score).Take(25).ToList();
+
+        // Ideas and people were read as projections, which are not recorded
+        // automatically. Register the ones shown for the integrity check.
+        foreach (var r in response.Results)
+        {
+            if (r.Type == "Idea") _db.Integrity.NoteRead(typeof(Idea), r.Id);
+            if (r.Type == "User") _db.Integrity.NoteRead(typeof(User), r.Id);
+        }
         return response;
     }
 }

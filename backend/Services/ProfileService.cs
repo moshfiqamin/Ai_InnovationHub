@@ -41,6 +41,7 @@ public class ProfileService : IProfileService
             .Where(i => i.AuthorId == profileId && (i.IsPublished || profileId == viewerId))
             .OrderByDescending(i => i.CreatedAt).Take(6)
             .Select(FeedService.ToCard).ToListAsync(ct);
+        FeedService.NoteCards(_db, ideas);
         foreach (var card in ideas) card.TimeAgo = Format.TimeAgo(card.CreatedAt);
 
         var activity = await _db.ActivityLogs.AsNoTracking()
@@ -49,7 +50,9 @@ public class ProfileService : IProfileService
 
         return new ProfileDto
         {
-            Id = u.Id, FullName = u.FullName, Email = u.Email, Role = u.Role,
+            Id = u.Id, FullName = u.FullName, Role = u.Role,
+            // Contact details are private to the account owner.
+            Email = profileId == viewerId ? u.Email : "",
             Phone = profileId == viewerId ? u.Phone : null,
             Bio = u.Bio, Headline = u.Headline, Location = u.Location, Website = u.Website,
             Skills = u.Skills, Interests = u.Interests,

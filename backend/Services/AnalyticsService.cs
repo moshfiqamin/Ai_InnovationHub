@@ -6,6 +6,7 @@
 // ============================================================
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
+using AiInnovationHub.Api.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Services;
@@ -94,6 +95,7 @@ public class AnalyticsService : IAnalyticsService
                 Id = i.Id, Title = i.Title, Category = i.Category, Upvotes = i.Upvotes,
             })
             .ToListAsync(ct);
+        foreach (var idea in dto.TopIdeas) _db.Integrity.NoteRead(typeof(Idea), idea.Id);
 
         return dto;
     }

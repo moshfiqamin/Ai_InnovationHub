@@ -38,8 +38,8 @@ public class KeysController(AppDbContext db, KeyManager keys, EncryptedDataMaint
     [HttpPost("{purpose}/rotate")]
     public async Task<IActionResult> Rotate(string purpose)
     {
-        if (purpose is not (KeyPurpose.UserData or KeyPurpose.PostData))
-            return Fail("Only the UserData and PostData keys can be rotated.");
+        if (AlgorithmPolicy.Encryption.All(r => r.Purpose != purpose))
+            return Fail("Only encryption keys can be rotated.");
 
         // No cancellation token: closing the browser must not stop the
         // re-encryption halfway.

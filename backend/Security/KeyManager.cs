@@ -1,7 +1,8 @@
 // ============================================================
 // MODULE : Security (CSE447) — KEY MANAGEMENT MODULE
 // PURPOSE: The only class that touches private keys.
-//   Generation   : creates RSA, ECC and HMAC keys on first run
+//   Generation   : creates RSA, ECC and HMAC keys on first run (the
+//                  algorithm of each comes from AlgorithmPolicy)
 //   Storage      : private keys are RSA-encrypted under a master key;
 //                  the master private key sits in a file OUTSIDE the
 //                  database, so a stolen database cannot be decrypted
@@ -20,9 +21,13 @@ namespace AiInnovationHub.Api.Security;
 
 public static class KeyPurpose
 {
-    public const string UserData = "UserData";      // RSA
-    public const string PostData = "PostData";      // ECC
-    public const string EmailIndex = "EmailIndex";  // HMAC, for login lookups
+    public const string UserData = "UserData";
+    public const string PostData = "PostData";
+    public const string FileData = "FileData";
+    public const string EmailIndex = "EmailIndex";
+    public const string Integrity = "Integrity";
+    public const string Session = "Session";
+    // AlgorithmPolicy decides which algorithm each purpose uses.
 }
 
 // A key version with its private half unlocked. Exists in memory only.
@@ -58,6 +63,8 @@ public class KeyManager
     }
 
     // ---- DISTRIBUTION (inside the server) ----
+    public string MasterKeyPath => _masterKeyPath;
+
     public ActiveKey Current(string purpose) =>
         _keys.Where(k => k.Purpose == purpose).MaxBy(k => k.Version) ?? throw NotLoaded();
 
@@ -81,7 +88,7 @@ public class KeyManager
 
             _master = LoadMasterKey(mustExist: rows.Count > 0);
 
-            foreach (var purpose in new[] { KeyPurpose.UserData, KeyPurpose.PostData, KeyPurpose.EmailIndex })
+            foreach (var purpose in AlgorithmPolicy.Rules.Select(r => r.Purpose))
             {
                 if (rows.Any(r => r.Purpose == purpose)) continue;
                 var row = Generate(purpose, version: 1);
@@ -126,12 +133,13 @@ public class KeyManager
     // ---- GENERATION ----
     private CryptoKey Generate(string purpose, int version)
     {
-        var (algorithm, publicKey, privateKey) = purpose switch
+        var algorithm = AlgorithmPolicy.For(purpose);
+        var (publicKey, privateKey) = algorithm switch
         {
-            KeyPurpose.UserData   => FromRsa(RsaCipher.GenerateKey()),
-            KeyPurpose.PostData   => FromEcc(EccCipher.GenerateKey()),
-            KeyPurpose.EmailIndex => ("HMAC", "", Convert.ToHexString(RandomNumberGenerator.GetBytes(32))),
-            _ => throw new ArgumentException($"Unknown key purpose '{purpose}'."),
+            AlgorithmPolicy.Rsa  => FromRsa(RsaCipher.GenerateKey()),
+            AlgorithmPolicy.Ecc  => FromEcc(EccCipher.GenerateKey()),
+            AlgorithmPolicy.Hmac => ("", Convert.ToHexString(RandomNumberGenerator.GetBytes(32))),
+            _ => throw new ArgumentException($"Cannot generate a key for '{algorithm}'."),
         };
 
         return new CryptoKey
@@ -142,8 +150,8 @@ public class KeyManager
         };
     }
 
-    private static (string, string, string) FromRsa(RsaPrivateKey k) => ("RSA", k.Public.Export(), k.Export());
-    private static (string, string, string) FromEcc(EccPrivateKey k) => ("ECC", k.Public.Export(), k.Export());
+    private static (string, string) FromRsa(RsaPrivateKey k) => (k.Public.Export(), k.Export());
+    private static (string, string) FromEcc(EccPrivateKey k) => (k.Public.Export(), k.Export());
 
     // ---- UNLOCK A STORED KEY WITH THE MASTER KEY ----
     private ActiveKey Unwrap(CryptoKey row)
@@ -160,13 +168,20 @@ public class KeyManager
                 $"The master key at '{_masterKeyPath}' does not match this database. Restore the original file.", ex);
         }
 
-        return new ActiveKey
+        var key = new ActiveKey
         {
             Purpose = row.Purpose, Version = row.Version,
-            Rsa  = row.Algorithm == "RSA"  ? RsaPrivateKey.Import(text) : null,
-            Ecc  = row.Algorithm == "ECC"  ? EccPrivateKey.Import(text) : null,
-            Hmac = row.Algorithm == "HMAC" ? Convert.FromHexString(text) : null,
+            Rsa  = row.Algorithm == AlgorithmPolicy.Rsa  ? RsaPrivateKey.Import(text) : null,
+            Ecc  = row.Algorithm == AlgorithmPolicy.Ecc  ? EccPrivateKey.Import(text) : null,
+            Hmac = row.Algorithm == AlgorithmPolicy.Hmac ? Convert.FromHexString(text) : null,
         };
+
+        // The rest of the row is readable in the database, so check that
+        // nobody replaced the public key or relabelled the algorithm.
+        var publicKey = key.Rsa?.Public.Export() ?? key.Ecc?.Public.Export() ?? "";
+        if (row.Algorithm != AlgorithmPolicy.For(row.Purpose) || row.PublicKey != publicKey)
+            throw new KeyManagementException($"The stored {row.Purpose} key (version {row.Version}) has been modified.");
+        return key;
     }
 
     // ---- MASTER KEY FILE ----

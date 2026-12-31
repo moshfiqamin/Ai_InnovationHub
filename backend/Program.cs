@@ -37,7 +37,9 @@ builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();  // second lo
 // ---- SECURITY (CSE447) ----
 // Singletons: the unlocked keys are held in memory once per process.
 builder.Services.AddSingleton<KeyManager>();
+builder.Services.AddSingleton<IntegrityMac>();
 builder.Services.AddSingleton<FieldCipher>();
+builder.Services.AddSingleton<FileVault>();
 builder.Services.AddScoped<EncryptedDataMaintenance>();
 
 builder.Services.AddScoped<IDashboardService, DashboardService>();  // M3
@@ -115,7 +117,7 @@ builder.Services.AddCors(options =>
 // ============================================================
 // 5. CONTROLLERS + OpenAPI
 // ============================================================
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<IntegrityFilter>());
 builder.Services.AddEndpointsApiExplorer();
 
 // ---- CONSISTENT VALIDATION ERRORS (NFR6) ----
@@ -141,6 +143,12 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 
 var app = builder.Build();
 
+// ---- CRYPTOGRAPHY RULES (CSE447 requirements 9 and 10) ----
+// The server refuses to start if either rule is broken.
+AlgorithmPolicy.RequireTwoAlgorithms();
+AsymmetricOnlyPolicy.VerifyAssignments();
+AsymmetricOnlyPolicy.VerifyCode(typeof(Program).Assembly);
+
 // ============================================================
 // 6. AUTO-MIGRATE THE DATABASE ON STARTUP
 // Applies any pending EF Core migrations so the developer does not
@@ -154,11 +162,11 @@ using (var scope = app.Services.CreateScope())
         db.Database.Migrate();
         app.Logger.LogInformation("Database is up to date.");
 
-        // Load (or on first run create) the encryption keys, then encrypt
-        // any rows that are still plaintext or use an old key version.
+        // Load (or on first run create) the encryption keys, encrypt rows
+        // that are not protected yet, and check every integrity tag.
         app.Services.GetRequiredService<KeyManager>().InitializeAsync().GetAwaiter().GetResult();
         scope.ServiceProvider.GetRequiredService<EncryptedDataMaintenance>()
-             .BringUpToDateAsync().GetAwaiter().GetResult();
+             .PrepareAsync().GetAwaiter().GetResult();
 
         // Seed the F16 badge catalogue if it is missing (idempotent).
         var badges = scope.ServiceProvider.GetRequiredService<IBadgeService>();
@@ -203,6 +211,19 @@ if (args is ["make-admin" or "reset-2fa", var targetEmail])
 // ============================================================
 // 7. HTTP PIPELINE — order matters
 // ============================================================
+// ---- TAMPERED DATA (requirement 8) ----
+// Details go to the log. The client only learns that the data was refused.
+app.Use(async (context, next) =>
+{
+    try { await next(); }
+    catch (IntegrityException ex) when (!context.Response.HasStarted)
+    {
+        app.Logger.LogError("INTEGRITY: {Message} ({Path})", ex.Message, context.Request.Path);
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(new ErrorResponse(IntegrityException.ClientMessage));
+    }
+});
+
 app.UseCors(DevCors);
 app.UseAuthentication();   // who are you?  (must come before authorization)
 app.UseAuthorization();    // are you allowed?

@@ -172,7 +172,9 @@ public class ProjectService : IProjectService
             Members = members.Select(m => new MemberDto
             {
                 UserId = m.UserId, FullName = m.User?.FullName ?? "Unknown",
-                Email = m.User?.Email ?? "", ProjectRole = m.ProjectRole, Status = m.Status,
+                // Managers invite people by e-mail; other members do not see it.
+                Email = ManagerRoles.Contains(me.ProjectRole) || m.UserId == userId ? m.User?.Email ?? "" : "",
+                ProjectRole = m.ProjectRole, Status = m.Status,
             }).ToList(),
 
             Tasks = tasks.Select(ToTaskDto).ToList(),

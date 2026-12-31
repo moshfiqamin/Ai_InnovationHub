@@ -9,6 +9,7 @@
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
 using AiInnovationHub.Api.Models.Entities;
+using AiInnovationHub.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Services;
@@ -34,21 +35,22 @@ public class CommunityService : ICommunityService
     private readonly INotificationService _notify;
     private readonly IBadgeService _badges;
     private readonly IModerationService _moderation;
+    private readonly FieldCipher _cipher;
 
     public CommunityService(AppDbContext db, INotificationService notify,
-                            IBadgeService badges, IModerationService moderation)
+                            IBadgeService badges, IModerationService moderation, FieldCipher cipher)
     {
-        _db = db; _notify = notify; _badges = badges; _moderation = moderation;
+        _db = db; _notify = notify; _badges = badges; _moderation = moderation; _cipher = cipher;
     }
 
     // ---- Topic/category discovery ----
     public async Task<List<CommunityDto>> ListAsync(Guid userId, string? category, CancellationToken ct = default)
     {
-        var q = _db.Communities.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(category) && category != "All")
-            q = q.Where(c => c.Category == category);
-
-        var communities = await q.OrderBy(c => c.Name).ToListAsync(ct);
+        // Names and categories are encrypted, so filter and sort after decryption.
+        var all = await _db.Communities.AsNoTracking().ToListAsync(ct);
+        var communities = all
+            .Where(c => string.IsNullOrWhiteSpace(category) || category == "All" || c.Category == category)
+            .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var myIds = await _db.CommunityMembers.Where(m => m.UserId == userId)
                                               .Select(m => m.CommunityId).ToListAsync(ct);
 
@@ -66,20 +68,23 @@ public class CommunityService : ICommunityService
         return result;
     }
 
-    public Task<List<string>> CategoriesAsync(CancellationToken ct = default) =>
-        _db.Communities.Where(c => c.Category != "").Select(c => c.Category)
-                       .Distinct().OrderBy(c => c).ToListAsync(ct);
+    public async Task<List<string>> CategoriesAsync(CancellationToken ct = default)
+    {
+        var all = await _db.Communities.Select(c => c.Category).ToListAsync(ct);
+        return all.Where(c => c != "").Distinct().Order().ToList();
+    }
 
     // ---- Create a community; the creator joins automatically ----
     public async Task<(Guid?, string)> CreateAsync(Guid userId, CommunityRequest req, CancellationToken ct = default)
     {
         var name = req.Name.Trim();
-        if (await _db.Communities.AnyAsync(c => c.Name == name, ct))
+        var nameIndex = _cipher.CommunityNameIndex(name);
+        if (await _db.Communities.AnyAsync(c => c.NameIndex == nameIndex, ct))
             return (null, "A community with that name already exists.");
 
         var community = new Community
         {
-            Name = name, Description = req.Description.Trim(),
+            Name = name, NameIndex = nameIndex, Description = req.Description.Trim(),
             Category = req.Category.Trim(), CreatedById = userId,
         };
         _db.Communities.Add(community);
@@ -132,7 +137,8 @@ public class CommunityService : ICommunityService
         return rows.Select(m => new MemberDto
         {
             UserId = m.UserId, FullName = m.User?.FullName ?? "Unknown",
-            Email = m.User?.Email ?? "", ProjectRole = m.User?.Role ?? "", Status = "Active",
+            // No e-mail: members are strangers to each other.
+            ProjectRole = m.User?.Role ?? "", Status = "Active",
         }).ToList();
     }
 

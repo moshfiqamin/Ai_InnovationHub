@@ -215,6 +215,7 @@ public class IdeaService : IIdeaService
             .OrderByDescending(i => i.CreatedAt)
             .Select(FeedService.ToCard)
             .ToListAsync(ct);
+        FeedService.NoteCards(_db, ideas);
         foreach (var card in ideas) card.TimeAgo = Format.TimeAgo(card.CreatedAt);
         return ideas;
     }
@@ -337,7 +338,7 @@ public class IdeaService : IIdeaService
             .Select(i => new { i.Id, i.Title, i.Category, AuthorName = i.Author!.FullName, i.EmbeddingJson })
             .ToListAsync(ct);
 
-        return candidates
+        var similar = candidates
             .Select(i => new SimilarIdeaDto
             {
                 Id = i.Id, Title = i.Title, Category = i.Category,
@@ -353,6 +354,8 @@ public class IdeaService : IIdeaService
             .OrderByDescending(s => s.Similarity)
             .Take(5)
             .ToList();
+        foreach (var idea in similar) _db.Integrity.NoteRead(typeof(Idea), idea.Id);
+        return similar;
     }
 
     // ==========================================================

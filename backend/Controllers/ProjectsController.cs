@@ -20,6 +20,7 @@
 //   DELETE /api/projects/files/{fileId}           delete             F10
 // ============================================================
 using AiInnovationHub.Api.Models.DTOs;
+using AiInnovationHub.Api.Security;
 using AiInnovationHub.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -32,11 +33,13 @@ namespace AiInnovationHub.Api.Controllers;
 public class ProjectsController : BaseApiController
 {
     private readonly IProjectService _projects;
-    private readonly IWebHostEnvironment _env;
+    private readonly FileVault _vault;
     private readonly ILogger<ProjectsController> _log;
 
     // ---- F10 UPLOAD LIMITS ----
-    private const long MaxUploadBytes = 10 * 1024 * 1024;   // 10 MB
+    // Files are RSA-encrypted (Security/CriticalData.cs), which sets the size limit.
+    // The request itself may be slightly larger: it also carries form headers.
+    private const long MaxRequestBytes = FileVault.MaxBytes + 64 * 1024;
     // Allow-list, not a block-list: anything not named here is refused,
     // so a new dangerous extension cannot slip through (NFR4).
     private static readonly string[] AllowedExtensions =
@@ -46,10 +49,10 @@ public class ProjectsController : BaseApiController
         ".txt", ".md", ".csv", ".json", ".zip",
     };
 
-    public ProjectsController(IProjectService projects, IWebHostEnvironment env,
+    public ProjectsController(IProjectService projects, FileVault vault,
                               ILogger<ProjectsController> log)
     {
-        _projects = projects; _env = env; _log = log;
+        _projects = projects; _vault = vault; _log = log;
     }
 
     // ================= F8 : PROJECTS =================
@@ -155,32 +158,29 @@ public class ProjectsController : BaseApiController
 
     // ================= F10 : FILES =================
     [HttpPost("{id:guid}/files")]
-    [RequestSizeLimit(MaxUploadBytes)]
+    [RequestSizeLimit(MaxRequestBytes)]
     public async Task<IActionResult> UploadFile(Guid id, IFormFile? file, CancellationToken ct)
     {
         // ---- 1. VALIDATE THE UPLOAD ----
         if (file is null || file.Length == 0)
             return Fail("Please choose a file to upload.");
-        if (file.Length > MaxUploadBytes)
-            return Fail("Files must be 10 MB or smaller.");
+        if (file.Length > FileVault.MaxBytes)
+            return Fail("Files must be 2 MB or smaller.");
 
         var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
         if (!AllowedExtensions.Contains(ext))
             return Fail($"'{ext}' files are not allowed.");
 
-        // ---- 2. WRITE THE BYTES ----
+        // ---- 2. ENCRYPT AND WRITE THE BYTES ----
         // The stored name is a fresh GUID, so a crafted filename such as
         // "../../appsettings.json" cannot escape the uploads folder.
-        var uploadDir = Path.Combine(_env.ContentRootPath, "uploads");
-        Directory.CreateDirectory(uploadDir);
-
         var storedName = $"{Guid.NewGuid():N}{ext}";
-        var fullPath = Path.Combine(uploadDir, storedName);
 
         try
         {
-            await using var stream = System.IO.File.Create(fullPath);
-            await file.CopyToAsync(stream, ct);
+            using var content = new MemoryStream();
+            await file.CopyToAsync(content, ct);
+            await _vault.WriteAsync(storedName, content.ToArray(), ct);
         }
         catch (Exception ex)
         {
@@ -196,7 +196,7 @@ public class ProjectsController : BaseApiController
         if (dto is null)
         {
             // Permission denied after the write — remove the orphan file.
-            System.IO.File.Delete(fullPath);
+            _vault.Delete(storedName);
             return Fail("You do not have permission to upload to this project.");
         }
 
@@ -209,11 +209,11 @@ public class ProjectsController : BaseApiController
         var file = await _projects.GetFileAsync(fileId, UserId, ct);
         if (file is null) return Missing("File not found, or you are not a member.");
 
-        var path = Path.Combine(_env.ContentRootPath, "uploads", file.StoredName);
-        if (!System.IO.File.Exists(path))
+        if (!_vault.Exists(file.StoredName))
             return Missing("The stored file is missing from disk.");
 
-        return PhysicalFile(path, file.ContentType, file.FileName);
+        // Checks the file's integrity tag, then decrypts it in memory.
+        return File(await _vault.ReadAsync(file.StoredName, ct), file.ContentType, file.FileName);
     }
 
     [HttpDelete("files/{fileId:guid}")]
@@ -227,8 +227,7 @@ public class ProjectsController : BaseApiController
             return Fail("You do not have permission to delete that file.");
 
         // Remove the bytes only after the row is gone.
-        var path = Path.Combine(_env.ContentRootPath, "uploads", storedName);
-        if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+        if (_vault.Exists(storedName)) _vault.Delete(storedName);
 
         return Ok(new { deleted = true });
     }

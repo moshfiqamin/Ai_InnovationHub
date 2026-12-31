@@ -7,6 +7,7 @@
 // ============================================================
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
+using AiInnovationHub.Api.Models.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Services;
@@ -85,6 +86,7 @@ public class AdminService : IAdminService
         var result = new List<AdminUserDto>();
         foreach (var u in rows)
         {
+            _db.Integrity.NoteRead(typeof(User), u.Id);
             result.Add(new AdminUserDto
             {
                 Id = u.Id, FullName = u.FullName, Email = u.Email, Role = u.Role,
