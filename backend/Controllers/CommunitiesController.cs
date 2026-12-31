@@ -11,6 +11,7 @@
 //   GET    /api/communities/{id}/members         member list
 //   GET    /api/communities/{id}/posts           posts + comments
 //   POST   /api/communities/{id}/posts           create a post
+//   PUT    /api/communities/posts/{postId}        edit your own post
 //   POST   /api/communities/posts/{postId}/upvote      react
 //   POST   /api/communities/posts/{postId}/comments    comment/reply
 // ============================================================
@@ -75,6 +76,10 @@ public class CommunitiesController : BaseApiController
         var (post, error) = await _svc.CreatePostAsync(id, UserId, req, ct);
         return post is null ? Fail(error) : Ok(post);
     }
+
+    [HttpPut("posts/{postId:guid}")]
+    public async Task<IActionResult> UpdatePost(Guid postId, [FromBody] PostRequest req, CancellationToken ct) =>
+        Result(await _svc.UpdatePostAsync(postId, UserId, req, ct));
 
     [HttpPost("posts/{postId:guid}/upvote")]
     public async Task<IActionResult> Upvote(Guid postId, CancellationToken ct)

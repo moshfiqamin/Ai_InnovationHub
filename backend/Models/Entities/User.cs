@@ -5,6 +5,7 @@
 //          table by Entity Framework Core.
 // SECURITY: The raw password is NEVER stored — only a PBKDF2 hash
 //           and the per-user random salt used to produce it (NFR4).
+//           Personal details are RSA-encrypted (see AppDbContext).
 // ============================================================
 namespace AiInnovationHub.Api.Models.Entities;
 
@@ -15,12 +16,24 @@ public class User
 
     public string FullName { get; set; } = string.Empty;
 
-    // Unique — enforced by an index in AppDbContext.
+    // Encrypted in the database (RSA). Look accounts up with EmailIndex.
     public string Email { get; set; } = string.Empty;
+
+    // Keyed HMAC of the e-mail: unique and searchable, but not readable.
+    public string? EmailIndex { get; set; }
+
+    public string Phone { get; set; } = string.Empty;   // optional, shown only to its owner
 
     // ---- CREDENTIALS (never expose these in any DTO) ----
     public string PasswordHash { get; set; } = string.Empty;
     public string PasswordSalt { get; set; } = string.Empty;
+
+    // ---- SECOND FACTOR (authenticator app) ----
+    public bool TwoFactorEnabled { get; set; } = false;   // true once the first code is confirmed
+    public string? TotpSecret { get; set; }               // encrypted (RSA)
+    public long LastTotpStep { get; set; } = 0;           // stops a code being used twice
+    public int FailedCodeCount { get; set; } = 0;
+    public DateTime? CodeLockedUntil { get; set; }
 
     // Role drives authorization: Innovator | Mentor | Investor | Admin
     public string Role { get; set; } = "Innovator";

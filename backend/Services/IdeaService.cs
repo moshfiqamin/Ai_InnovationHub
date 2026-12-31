@@ -101,6 +101,12 @@ public class IdeaService : IIdeaService
         idea.Summary   = Format.Truncate(req.Solution.Trim(), 180);
         idea.UpdatedAt = DateTime.UtcNow;
 
+        // The saved AI results describe the old text; clear them so they
+        // can be generated again for the new version.
+        idea.AiAnalysis = null; idea.AiAnalysisAt = null;
+        idea.SwotJson = null;   idea.SwotAt = null;
+        idea.BusinessModelJson = null;
+
         // The text changed, so the old embedding is stale — regenerate.
         idea.EmbeddingJson = await BuildEmbeddingAsync(idea, ct);
 
@@ -204,19 +210,13 @@ public class IdeaService : IIdeaService
     // ==========================================================
     public async Task<List<IdeaCardDto>> GetMineAsync(Guid userId, CancellationToken ct = default)
     {
-        var ideas = await _db.Ideas.Include(i => i.Author)
+        var ideas = await _db.Ideas
             .Where(i => i.AuthorId == userId)
             .OrderByDescending(i => i.CreatedAt)
+            .Select(FeedService.ToCard)
             .ToListAsync(ct);
-
-        return ideas.Select(i => new IdeaCardDto
-        {
-            Id = i.Id, Title = i.Title, Summary = i.Summary, Category = i.Category,
-            Tags = Format.SplitTags(i.Tags), Upvotes = i.Upvotes, Views = i.Views,
-            CommentCount = i.CommentCount,
-            AuthorName = i.Author?.FullName ?? "", AuthorRole = i.Author?.Role ?? "",
-            CreatedAt = i.CreatedAt, TimeAgo = Format.TimeAgo(i.CreatedAt),
-        }).ToList();
+        foreach (var card in ideas) card.TimeAgo = Format.TimeAgo(card.CreatedAt);
+        return ideas;
     }
 
     // ==========================================================
@@ -332,15 +332,16 @@ public class IdeaService : IIdeaService
         var targetVec = SimilarityHelper.Deserialize(target.EmbeddingJson);
         if (targetVec.Length == 0) return new();
 
-        var candidates = await _db.Ideas.Include(i => i.Author)
+        var candidates = await _db.Ideas
             .Where(i => i.Id != ideaId && i.IsPublished && i.EmbeddingJson != null)
+            .Select(i => new { i.Id, i.Title, i.Category, AuthorName = i.Author!.FullName, i.EmbeddingJson })
             .ToListAsync(ct);
 
         return candidates
             .Select(i => new SimilarIdeaDto
             {
                 Id = i.Id, Title = i.Title, Category = i.Category,
-                AuthorName = i.Author?.FullName ?? "Unknown",
+                AuthorName = i.AuthorName,
                 Similarity = Math.Round(
                     SimilarityHelper.Cosine(targetVec, SimilarityHelper.Deserialize(i.EmbeddingJson)), 3),
             })

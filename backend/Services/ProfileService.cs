@@ -39,7 +39,9 @@ public class ProfileService : IProfileService
         // sees their drafts too.
         var ideas = await _db.Ideas.AsNoTracking()
             .Where(i => i.AuthorId == profileId && (i.IsPublished || profileId == viewerId))
-            .OrderByDescending(i => i.CreatedAt).Take(6).ToListAsync(ct);
+            .OrderByDescending(i => i.CreatedAt).Take(6)
+            .Select(FeedService.ToCard).ToListAsync(ct);
+        foreach (var card in ideas) card.TimeAgo = Format.TimeAgo(card.CreatedAt);
 
         var activity = await _db.ActivityLogs.AsNoTracking()
             .Where(a => a.UserId == profileId)
@@ -48,6 +50,7 @@ public class ProfileService : IProfileService
         return new ProfileDto
         {
             Id = u.Id, FullName = u.FullName, Email = u.Email, Role = u.Role,
+            Phone = profileId == viewerId ? u.Phone : null,
             Bio = u.Bio, Headline = u.Headline, Location = u.Location, Website = u.Website,
             Skills = u.Skills, Interests = u.Interests,
             Expertise = u.Expertise, InvestmentFocus = u.InvestmentFocus,
@@ -62,14 +65,7 @@ public class ProfileService : IProfileService
             IsMe = profileId == viewerId,
 
             Badges = await _badges.EvaluateAsync(profileId, ct),
-            RecentIdeas = ideas.Select(i => new IdeaCardDto
-            {
-                Id = i.Id, Title = i.Title, Summary = i.Summary, Category = i.Category,
-                Tags = Format.SplitTags(i.Tags), Upvotes = i.Upvotes,
-                CommentCount = i.CommentCount, Views = i.Views,
-                AuthorName = u.FullName, AuthorRole = u.Role,
-                CreatedAt = i.CreatedAt, TimeAgo = Format.TimeAgo(i.CreatedAt),
-            }).ToList(),
+            RecentIdeas = ideas,
             RecentActivity = activity.Select(a => new ActivityDto
             {
                 Description = a.Description, TimeAgo = Format.TimeAgo(a.CreatedAt),
@@ -86,6 +82,7 @@ public class ProfileService : IProfileService
         // Role and email are deliberately NOT editable here — role changes
         // belong to M14 administration, not self-service (NFR4).
         if (!string.IsNullOrWhiteSpace(req.FullName)) u.FullName = req.FullName.Trim();
+        if (req.Phone is not null) u.Phone = req.Phone.Trim();
         u.Bio = req.Bio.Trim();
         u.Headline = req.Headline.Trim();
         u.Location = req.Location.Trim();

@@ -57,7 +57,9 @@ public class SearchService : ISearchService
         var response = new SearchResponse { Query = query };
         if (string.IsNullOrWhiteSpace(query)) return response;
 
-        var term = $"%{query.Trim()}%";
+        // Titles, names and profiles are encrypted, so they are matched here
+        // after decryption instead of with SQL LIKE.
+        var term = $"%{query.Trim()}%";   // used for communities, which are public
         var results = new List<SearchResultDto>();
 
         // ---- 1. IDEAS: semantic when possible ----
@@ -66,15 +68,16 @@ public class SearchService : ISearchService
         if (queryVector is not null)
         {
             response.Mode = "semantic";
-            var ideas = await _db.Ideas.Include(i => i.Author)
+            var ideas = await _db.Ideas
                 .Where(i => i.IsPublished && i.EmbeddingJson != null)
+                .Select(i => new { i.Id, i.Title, i.Category, AuthorName = i.Author!.FullName, i.EmbeddingJson })
                 .ToListAsync(ct);
 
             results.AddRange(ideas
                 .Select(i => new SearchResultDto
                 {
                     Type = "Idea", Id = i.Id, Title = i.Title,
-                    Subtitle = $"{i.Category} · {i.Author?.FullName}",
+                    Subtitle = $"{i.Category} · {i.AuthorName}",
                     Link = $"/ideas/{i.Id}",
                     Score = Math.Round(SimilarityHelper.Cosine(
                         queryVector, SimilarityHelper.Deserialize(i.EmbeddingJson)), 3),
@@ -94,18 +97,15 @@ public class SearchService : ISearchService
         else
         {
             response.Mode = "keyword";
-            var ideas = await _db.Ideas.Include(i => i.Author)
-                .Where(i => i.IsPublished &&
-                    (EF.Functions.ILike(i.Title, term) ||
-                     EF.Functions.ILike(i.Problem, term) ||
-                     EF.Functions.ILike(i.Solution, term) ||
-                     EF.Functions.ILike(i.Tags, term)))
-                .Take(10).ToListAsync(ct);
+            var all = await _db.Ideas.Where(i => i.IsPublished)
+                .Select(i => new { i.Id, i.Title, i.Problem, i.Solution, i.Tags, i.Category, AuthorName = i.Author!.FullName })
+                .ToListAsync(ct);
+            var ideas = all.Where(i => Format.Matches(query, i.Title, i.Problem, i.Solution, i.Tags)).Take(10);
 
             results.AddRange(ideas.Select(i => new SearchResultDto
             {
                 Type = "Idea", Id = i.Id, Title = i.Title,
-                Subtitle = $"{i.Category} · {i.Author?.FullName}",
+                Subtitle = $"{i.Category} · {i.AuthorName}",
                 Link = $"/ideas/{i.Id}", Score = 1.0,
             }));
         }
@@ -115,10 +115,9 @@ public class SearchService : ISearchService
             .Where(m => m.UserId == userId && m.Status == "Active")
             .Select(m => m.ProjectId).ToListAsync(ct);
 
-        var projects = await _db.Projects
-            .Where(p => myProjectIds.Contains(p.Id) &&
-                (EF.Functions.ILike(p.Title, term) || EF.Functions.ILike(p.Description, term)))
-            .Take(5).ToListAsync(ct);
+        var myProjects = await _db.Projects.AsNoTracking()
+            .Where(p => myProjectIds.Contains(p.Id)).ToListAsync(ct);
+        var projects = myProjects.Where(p => Format.Matches(query, p.Title, p.Description)).Take(5);
 
         results.AddRange(projects.Select(p => new SearchResultDto
         {
@@ -127,12 +126,9 @@ public class SearchService : ISearchService
         }));
 
         // ---- 3. PEOPLE ----
-        var users = await _db.Users
-            .Where(u => EF.Functions.ILike(u.FullName, term)
-                     || EF.Functions.ILike(u.Skills, term)
-                     || EF.Functions.ILike(u.Expertise, term)
-                     || EF.Functions.ILike(u.Headline, term))
-            .Take(5).ToListAsync(ct);
+        var everyone = await _db.Users
+            .Select(u => new { u.Id, u.FullName, u.Skills, u.Expertise, u.Headline, u.Role }).ToListAsync(ct);
+        var users = everyone.Where(u => Format.Matches(query, u.FullName, u.Skills, u.Expertise, u.Headline)).Take(5);
 
         results.AddRange(users.Select(u => new SearchResultDto
         {

@@ -2,21 +2,21 @@
 // MODULE : M1 — Authentication
 // LAYER  : Service (business logic supporting the Controller)
 // PURPOSE: Hash and verify passwords using PBKDF2.
-// WHY HAND-WRITTEN: The CSE470 guide penalises third-party
-//   libraries that implement a major feature. PBKDF2 here uses only
-//   .NET's built-in System.Security.Cryptography — no external
-//   auth/hashing package is involved.
+// WHY HAND-WRITTEN: CSE447 asks for from-scratch implementations.
+//   PBKDF2, HMAC and SHA-256 are our own code in Security/Hashing.cs.
+//   The output is standard, so passwords hashed earlier still work.
 // SECURITY: Random 128-bit salt per user, 100,000 iterations,
 //   SHA-256, and a constant-time comparison to resist timing attacks.
 // ============================================================
 using System.Security.Cryptography;
+using System.Text;
+using AiInnovationHub.Api.Security;
 
 namespace AiInnovationHub.Api.Services;
 
 public static class PasswordHasher
 {
     private const int SaltSize = 16;        // 128-bit salt
-    private const int KeySize = 32;         // 256-bit derived key
     private const int Iterations = 100_000; // deliberate slowdown vs brute force
 
     // ---- CREATE ----
@@ -24,8 +24,7 @@ public static class PasswordHasher
     public static (string hash, string salt) HashPassword(string password)
     {
         byte[] saltBytes = RandomNumberGenerator.GetBytes(SaltSize);
-        byte[] hashBytes = Rfc2898DeriveBytes.Pbkdf2(
-            password, saltBytes, Iterations, HashAlgorithmName.SHA256, KeySize);
+        byte[] hashBytes = Pbkdf2.Derive(Encoding.UTF8.GetBytes(password), saltBytes, Iterations);
 
         return (Convert.ToBase64String(hashBytes), Convert.ToBase64String(saltBytes));
     }
@@ -40,11 +39,10 @@ public static class PasswordHasher
             byte[] saltBytes = Convert.FromBase64String(storedSalt);
             byte[] expected = Convert.FromBase64String(storedHash);
 
-            byte[] actual = Rfc2898DeriveBytes.Pbkdf2(
-                password, saltBytes, Iterations, HashAlgorithmName.SHA256, KeySize);
+            byte[] actual = Pbkdf2.Derive(Encoding.UTF8.GetBytes(password), saltBytes, Iterations);
 
             // Constant-time comparison: never leaks how much of the hash matched.
-            return CryptographicOperations.FixedTimeEquals(actual, expected);
+            return Hmac.AreEqual(actual, expected);
         }
         catch
         {

@@ -191,6 +191,7 @@ export default function IdeaDetail() {
                 {!idea.isPublished && (
                   <button onClick={publish} className="btn-primary !py-2 !px-4 text-sm">Publish</button>
                 )}
+                <Link to={`/ideas/${id}/edit`} className="btn-ghost !py-2 !px-4 text-sm">Edit</Link>
                 <button onClick={createProject} className="btn-ghost !py-2 !px-4 text-sm">
                   Start a project
                 </button>

@@ -22,6 +22,7 @@ public interface ICommunityService
     Task<List<MemberDto>> MembersAsync(Guid communityId, CancellationToken ct = default);
     Task<List<PostDto>> PostsAsync(Guid communityId, Guid userId, CancellationToken ct = default);
     Task<(PostDto? post, string error)> CreatePostAsync(Guid communityId, Guid userId, PostRequest req, CancellationToken ct = default);
+    Task<(bool ok, string error)> UpdatePostAsync(Guid postId, Guid userId, PostRequest req, CancellationToken ct = default);
     Task<ToggleResult?> TogglePostUpvoteAsync(Guid postId, Guid userId, CancellationToken ct = default);
     Task<CommentDto?> AddPostCommentAsync(Guid postId, Guid userId, CommentRequest req, CancellationToken ct = default);
     Task<List<string>> CategoriesAsync(CancellationToken ct = default);
@@ -157,7 +158,7 @@ public class CommunityService : ICommunityService
             AuthorName = p.Author?.FullName ?? "Unknown",
             Upvotes = p.Upvotes, CommentCount = p.CommentCount,
             UpvotedByMe = myUpvotes.Contains(p.Id),
-            IsFlagged = p.IsFlagged,
+            IsFlagged = p.IsFlagged, IsMine = p.AuthorId == userId,
             TimeAgo = Format.TimeAgo(p.CreatedAt),
             Comments = comments.Where(c => c.PostId == p.Id).Select(c => new CommentDto
             {
@@ -198,8 +199,24 @@ public class CommunityService : ICommunityService
         {
             Id = post.Id, Title = post.Title, Content = post.Content,
             AuthorName = author?.FullName ?? "Unknown",
-            Upvotes = 0, CommentCount = 0, TimeAgo = "just now",
+            Upvotes = 0, CommentCount = 0, IsMine = true, TimeAgo = "just now",
         }, "");
+    }
+
+    // ---- Edit a post (author only) ----
+    public async Task<(bool, string)> UpdatePostAsync(Guid postId, Guid userId, PostRequest req,
+                                                      CancellationToken ct = default)
+    {
+        var post = await _db.CommunityPosts.FirstOrDefaultAsync(p => p.Id == postId, ct);
+        if (post is null || post.AuthorId != userId) return (false, "You can only edit your own posts.");
+
+        post.Title = req.Title.Trim();
+        post.Content = req.Content.Trim();
+        await _db.SaveChangesAsync(ct);
+
+        // Screen the new text too, or editing would bypass moderation.
+        await _moderation.ScreenPostAsync(post.Id, ct);
+        return (true, "");
     }
 
     // ---- Upvote a post ----

@@ -75,14 +75,12 @@ public class AdminService : IAdminService
 
     public async Task<List<AdminUserDto>> UsersAsync(string? search, CancellationToken ct = default)
     {
-        var q = _db.Users.AsQueryable();
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = $"%{search.Trim()}%";
-            q = q.Where(u => EF.Functions.ILike(u.FullName, term) || EF.Functions.ILike(u.Email, term));
-        }
-
-        var rows = await q.OrderByDescending(u => u.CreatedAt).Take(200).ToListAsync(ct);
+        // Names and e-mails are encrypted, so the search runs after decryption.
+        var all = await _db.Users.OrderByDescending(u => u.CreatedAt)
+            .Select(u => new { u.Id, u.FullName, u.Email, u.Role, u.ReputationPoints, u.CreatedAt })
+            .ToListAsync(ct);
+        var rows = all.Where(u => string.IsNullOrWhiteSpace(search) || Format.Matches(search, u.FullName, u.Email))
+                      .Take(200);
 
         var result = new List<AdminUserDto>();
         foreach (var u in rows)

@@ -12,12 +12,14 @@ import { describeError } from '../services/api'
 import Logo from '../components/Logo'
 import { SELECTABLE_ROLES } from '../constants/roles'
 import Banner from '../components/Banner'
+import TwoFactorStep from '../components/TwoFactorStep'
 
 export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
 
   const [form, setForm] = useState({ email: '', password: '' })
+  const [challenge, setChallenge] = useState(null)   // set once the password is accepted
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -38,8 +40,7 @@ export default function Login() {
 
     setSubmitting(true)
     try {
-      await login(form.email.trim(), form.password)
-      navigate('/dashboard')
+      setChallenge(await login(form.email.trim(), form.password))
     } catch (err) {
       setError(describeError(err, 'Login failed. Please check your credentials.'))
     } finally {
@@ -90,6 +91,10 @@ export default function Login() {
 
           <Link to="/" className="lg:hidden inline-block mb-8"><Logo /></Link>
 
+          {challenge ? (
+            <TwoFactorStep challenge={challenge} onDone={() => navigate('/dashboard')}
+              onBack={() => { setChallenge(null); setForm({ ...form, password: '' }) }} />
+          ) : (<>
           <h1 className="text-3xl font-extrabold text-slate-900 mb-1">Welcome back</h1>
           <p className="text-slate-500 mb-8">Sign in to continue to your dashboard.</p>
 
@@ -128,6 +133,7 @@ export default function Login() {
             No account yet?{' '}
             <Link to="/register" className="text-brand-600 font-semibold hover:underline">Create one</Link>
           </p>
+          </>)}
         </div>
       </main>
     </div>

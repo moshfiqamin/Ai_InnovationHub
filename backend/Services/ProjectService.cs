@@ -15,6 +15,7 @@
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
 using AiInnovationHub.Api.Models.Entities;
+using AiInnovationHub.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Services;
@@ -46,7 +47,8 @@ public interface IProjectService
 public class ProjectService : IProjectService
 {
     private readonly AppDbContext _db;
-    public ProjectService(AppDbContext db) => _db = db;
+    private readonly FieldCipher _cipher;
+    public ProjectService(AppDbContext db, FieldCipher cipher) { _db = db; _cipher = cipher; }
 
     // Roles allowed to administer a project
     private static readonly string[] ManagerRoles = { "Owner", "Maintainer" };
@@ -200,8 +202,8 @@ public class ProjectService : IProjectService
         if (!ManagerRoles.Contains(me.ProjectRole))
             return (false, "Only the owner or a maintainer can invite members.");
 
-        var email = req.Email.Trim().ToLowerInvariant();
-        var invitee = await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        var emailIndex = _cipher.EmailIndex(req.Email);
+        var invitee = await _db.Users.FirstOrDefaultAsync(u => u.EmailIndex == emailIndex, ct);
         if (invitee is null) return (false, "No account exists with that email address.");
 
         if (await _db.ProjectMembers.AnyAsync(m => m.ProjectId == projectId && m.UserId == invitee.Id, ct))

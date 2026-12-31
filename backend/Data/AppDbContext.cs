@@ -7,13 +7,16 @@
 // NFR    : NFR13 Data Integrity
 // ============================================================
 using AiInnovationHub.Api.Models.Entities;
+using AiInnovationHub.Api.Security;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiInnovationHub.Api.Data;
 
 public class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+    private readonly FieldCipher _cipher;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options, FieldCipher cipher) : base(options) => _cipher = cipher;
 
     // ---- TABLES ----
     public DbSet<User> Users => Set<User>();
@@ -53,17 +56,21 @@ public class AppDbContext : DbContext
     // ---- M14 Moderation ----
     public DbSet<ContentReport> ContentReports => Set<ContentReport>();
 
+    // ---- Security: key management and two-step login ----
+    public DbSet<CryptoKey> CryptoKeys => Set<CryptoKey>();
+    public DbSet<LoginChallenge> LoginChallenges => Set<LoginChallenge>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        ConfigureSecurity(b);
 
         // ================= M1 : USER =================
         b.Entity<User>(e =>
         {
             e.HasKey(u => u.Id);
-            e.HasIndex(u => u.Email).IsUnique();   // no two accounts share an email
-            e.Property(u => u.FullName).IsRequired().HasMaxLength(100);
-            e.Property(u => u.Email).IsRequired().HasMaxLength(200);
+            e.HasIndex(u => u.EmailIndex).IsUnique();   // no two accounts share an email
+            e.Property(u => u.EmailIndex).HasMaxLength(64);
             e.Property(u => u.Role).IsRequired().HasMaxLength(30);
         });
 
@@ -71,9 +78,6 @@ public class AppDbContext : DbContext
         b.Entity<Idea>(e =>
         {
             e.HasKey(i => i.Id);
-            e.Property(i => i.Title).IsRequired().HasMaxLength(200);
-            e.Property(i => i.Category).HasMaxLength(80);
-            e.Property(i => i.Tags).HasMaxLength(300);
 
             e.HasOne(i => i.Author).WithMany(u => u.Ideas)
              .HasForeignKey(i => i.AuthorId).OnDelete(DeleteBehavior.Cascade);
@@ -113,7 +117,6 @@ public class AppDbContext : DbContext
         b.Entity<Comment>(e =>
         {
             e.HasKey(c => c.Id);
-            e.Property(c => c.Content).IsRequired().HasMaxLength(2000);
 
             e.HasOne(c => c.Idea).WithMany(i => i.Comments)
              .HasForeignKey(c => c.IdeaId).OnDelete(DeleteBehavior.Cascade);
@@ -127,7 +130,6 @@ public class AppDbContext : DbContext
         b.Entity<Project>(e =>
         {
             e.HasKey(p => p.Id);
-            e.Property(p => p.Title).IsRequired().HasMaxLength(200);
             e.Property(p => p.Status).HasMaxLength(30);
 
             e.HasOne(p => p.Owner).WithMany()
@@ -212,8 +214,6 @@ public class AppDbContext : DbContext
         b.Entity<CommunityPost>(e =>
         {
             e.HasKey(p => p.Id);
-            e.Property(p => p.Title).IsRequired().HasMaxLength(200);
-            e.Property(p => p.Content).IsRequired().HasMaxLength(5000);
             e.HasOne(p => p.Community).WithMany(c => c.Posts)
              .HasForeignKey(p => p.CommunityId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(p => p.Author).WithMany()
@@ -223,7 +223,6 @@ public class AppDbContext : DbContext
         b.Entity<PostComment>(e =>
         {
             e.HasKey(c => c.Id);
-            e.Property(c => c.Content).IsRequired().HasMaxLength(2000);
             e.HasOne(c => c.Post).WithMany(p => p.Comments)
              .HasForeignKey(c => c.PostId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(c => c.Author).WithMany()
@@ -285,7 +284,6 @@ public class AppDbContext : DbContext
         b.Entity<Notification>(e =>
         {
             e.HasKey(n => n.Id);
-            e.Property(n => n.Message).IsRequired().HasMaxLength(400);
             // The bell queries unread-per-user constantly, so index it.
             e.HasIndex(n => new { n.UserId, n.IsRead });
             e.HasOne(n => n.User).WithMany()
@@ -315,7 +313,6 @@ public class AppDbContext : DbContext
         b.Entity<ContentReport>(e =>
         {
             e.HasKey(r => r.Id);
-            e.Property(r => r.Reason).IsRequired().HasMaxLength(500);
             e.HasIndex(r => r.Status);
             e.HasOne(r => r.Reporter).WithMany()
              .HasForeignKey(r => r.ReporterId).OnDelete(DeleteBehavior.SetNull);
@@ -325,9 +322,64 @@ public class AppDbContext : DbContext
         b.Entity<ActivityLog>(e =>
         {
             e.HasKey(a => a.Id);
-            e.Property(a => a.Description).IsRequired().HasMaxLength(300);
             e.HasOne(a => a.User).WithMany(u => u.Activities)
              .HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
         });
+    }
+
+    // ==========================================================
+    // SECURITY — WHICH COLUMNS ARE ENCRYPTED, AND WITH WHAT
+    // Personal information uses RSA; posts and any text copied from a
+    // post use elliptic-curve ElGamal. To encrypt another column, add
+    // it here: existing rows are converted at the next startup.
+    // These columns are plain "text" because ciphertext is longer than
+    // the original; length limits are enforced by the DTOs instead.
+    // ==========================================================
+    private void ConfigureSecurity(ModelBuilder b)
+    {
+        // ---- RSA: user information ----
+        Encrypt<User>(b, KeyPurpose.UserData,
+            nameof(User.FullName), nameof(User.Email), nameof(User.Phone), nameof(User.Bio), nameof(User.Headline),
+            nameof(User.Location), nameof(User.Website), nameof(User.Skills), nameof(User.Interests),
+            nameof(User.Expertise), nameof(User.InvestmentFocus), nameof(User.TotpSecret));
+
+        // ---- ECC: posts ----
+        Encrypt<Idea>(b, KeyPurpose.PostData,
+            nameof(Idea.Title), nameof(Idea.Problem), nameof(Idea.Solution), nameof(Idea.Category), nameof(Idea.Tags),
+            nameof(Idea.Summary), nameof(Idea.AiAnalysis), nameof(Idea.SwotJson), nameof(Idea.BusinessModelJson),
+            nameof(Idea.EmbeddingJson));
+        Encrypt<Comment>(b, KeyPurpose.PostData, nameof(Comment.Content));
+        Encrypt<CommunityPost>(b, KeyPurpose.PostData, nameof(CommunityPost.Title), nameof(CommunityPost.Content));
+        Encrypt<PostComment>(b, KeyPurpose.PostData, nameof(PostComment.Content));
+
+        // ---- ECC: places that repeat post text ----
+        // Left in plaintext, these would leak titles the tables above hide.
+        Encrypt<Project>(b, KeyPurpose.PostData, nameof(Project.Title), nameof(Project.Description));
+        Encrypt<ActivityLog>(b, KeyPurpose.PostData, nameof(ActivityLog.Description));
+        Encrypt<Notification>(b, KeyPurpose.PostData, nameof(Notification.Message));
+        Encrypt<ContentReport>(b, KeyPurpose.PostData,
+            nameof(ContentReport.TargetPreview), nameof(ContentReport.Reason), nameof(ContentReport.AiReason));
+
+        b.Entity<CryptoKey>(e =>
+        {
+            e.HasIndex(k => new { k.Purpose, k.Version }).IsUnique();
+            e.Property(k => k.Purpose).HasMaxLength(30);
+            e.Property(k => k.Algorithm).HasMaxLength(10);
+            e.Property(k => k.Status).HasMaxLength(10);
+        });
+
+        b.Entity<LoginChallenge>(e =>
+        {
+            e.HasIndex(c => c.TokenHash).IsUnique();
+            e.Property(c => c.TokenHash).HasMaxLength(64);
+            e.HasOne(c => c.User).WithMany()
+             .HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private void Encrypt<TEntity>(ModelBuilder b, string purpose, params string[] properties) where TEntity : class
+    {
+        foreach (var name in properties)
+            b.Entity<TEntity>().Property<string>(name).HasConversion(new EncryptedConverter(_cipher, purpose));
     }
 }

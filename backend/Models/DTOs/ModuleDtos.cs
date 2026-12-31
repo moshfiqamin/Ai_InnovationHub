@@ -50,6 +50,7 @@ public class PostDto
     public int CommentCount { get; set; }
     public bool UpvotedByMe { get; set; }
     public bool IsFlagged { get; set; }
+    public bool IsMine { get; set; }     // shows the Edit button
     public string TimeAgo { get; set; } = string.Empty;
     public List<CommentDto> Comments { get; set; } = new();
 }
@@ -228,6 +229,8 @@ public class ProfileUpdateRequest
 {
     [StringLength(100, MinimumLength = 2, ErrorMessage = "Full name must be between 2 and 100 characters.")]
     public string FullName { get; set; } = string.Empty;
+    [RegularExpression(@"^$|^\+?[0-9 ()\-]{6,20}$", ErrorMessage = "Please provide a valid phone number.")]
+    public string? Phone { get; set; }   // null = leave unchanged
     [StringLength(1000)] public string Bio { get; set; } = string.Empty;
     [StringLength(150)]  public string Headline { get; set; } = string.Empty;
     [StringLength(120)]  public string Location { get; set; } = string.Empty;
@@ -255,6 +258,7 @@ public class ProfileDto
     public Guid Id { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
+    public string? Phone { get; set; }   // filled in only on your own profile
     public string Role { get; set; } = string.Empty;
     public string Bio { get; set; } = string.Empty;
     public string Headline { get; set; } = string.Empty;

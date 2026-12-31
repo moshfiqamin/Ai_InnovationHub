@@ -32,6 +32,11 @@ public static class Format
             ? new List<string>()
             : tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
+    // Case-insensitive "contains" over several fields. Encrypted columns
+    // cannot be searched by SQL, so matching happens after decryption.
+    public static bool Matches(string term, params string?[] fields) =>
+        fields.Any(f => f is not null && f.Contains(term.Trim(), StringComparison.OrdinalIgnoreCase));
+
     // 1536 -> "1.5 KB"
     public static string FileSize(long bytes) =>
         bytes < 1024 ? $"{bytes} B"

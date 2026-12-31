@@ -36,16 +36,12 @@ public class EngagementService : IEngagementService
     // ---- The mentor directory ----
     public async Task<List<MentorDto>> ListMentorsAsync(string? search, CancellationToken ct = default)
     {
-        var q = _db.Users.Where(u => u.Role == "Mentor");
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = $"%{search.Trim()}%";
-            q = q.Where(u => EF.Functions.ILike(u.FullName, term)
-                          || EF.Functions.ILike(u.Expertise, term)
-                          || EF.Functions.ILike(u.Headline, term));
-        }
-
-        var rows = await q.OrderByDescending(u => u.ReputationPoints).Take(50).ToListAsync(ct);
+        // Profiles are encrypted, so the search runs after decryption.
+        var mentors = await _db.Users.AsNoTracking().Where(u => u.Role == "Mentor")
+            .OrderByDescending(u => u.ReputationPoints).ToListAsync(ct);
+        var rows = mentors
+            .Where(u => string.IsNullOrWhiteSpace(search) || Format.Matches(search, u.FullName, u.Expertise, u.Headline))
+            .Take(50);
         return rows.Select(ToMentorDto).ToList();
     }
 
@@ -146,15 +142,10 @@ public class EngagementService : IEngagementService
     // ---- F15: the investor directory ----
     public async Task<List<InvestorDto>> ListInvestorsAsync(string? search, CancellationToken ct = default)
     {
-        var q = _db.Users.Where(u => u.Role == "Investor");
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var term = $"%{search.Trim()}%";
-            q = q.Where(u => EF.Functions.ILike(u.FullName, term)
-                          || EF.Functions.ILike(u.InvestmentFocus, term));
-        }
-
-        var rows = await q.Take(50).ToListAsync(ct);
+        var investors = await _db.Users.AsNoTracking().Where(u => u.Role == "Investor").ToListAsync(ct);
+        var rows = investors
+            .Where(u => string.IsNullOrWhiteSpace(search) || Format.Matches(search, u.FullName, u.InvestmentFocus))
+            .Take(50);
         return rows.Select(u => new InvestorDto
         {
             UserId = u.Id, FullName = u.FullName, Headline = u.Headline,

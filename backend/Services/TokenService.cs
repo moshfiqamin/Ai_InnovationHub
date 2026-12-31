@@ -1,8 +1,7 @@
 // ============================================================
 // MODULE : M1 — Authentication
 // LAYER  : Service (business logic supporting the Controller)
-// PURPOSE: Issues JSON Web Tokens after a successful login or
-//          registration. The token proves identity on later requests
+// PURPOSE: Issues JSON Web Tokens once BOTH login steps succeed. The token proves identity on later requests
 //          without the server storing any session (NFR14).
 // ============================================================
 using System.IdentityModel.Tokens.Jwt;
@@ -22,6 +21,9 @@ public interface ITokenService
 
 public class TokenService : ITokenService
 {
+    // Program.cs rejects any token without this claim.
+    public const string TwoFactorClaim = "two_factor";
+
     private readonly IConfiguration _config;
     public TokenService(IConfiguration config) => _config = config;
 
@@ -36,6 +38,7 @@ public class TokenService : ITokenService
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.Role, user.Role),          // drives role-based access
+            new(TwoFactorClaim, "true"),              // proves the second step was passed
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
         };
 

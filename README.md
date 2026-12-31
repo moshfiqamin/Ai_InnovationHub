@@ -40,7 +40,8 @@ only call the API, and the API decides what it is permitted to have.
 | Frontend | React 18 + Vite 6 + Tailwind CSS 3 |
 | Database | PostgreSQL 16 |
 | ORM | Entity Framework Core 10 + Npgsql |
-| Authentication | JWT bearer tokens + PBKDF2 password hashing |
+| Authentication | Password (salted PBKDF2) + authenticator-app code, then a JWT |
+| Encryption | RSA-2048 and elliptic-curve ElGamal, written from scratch — see [SECURITY.md](SECURITY.md) |
 | Charts | Chart.js 4 |
 | AI — text | Google Gemini (`gemini-3.6-flash`) |
 | AI — embeddings | Google Gemini (`gemini-embedding-001`, 1536 dimensions) |
@@ -107,6 +108,11 @@ dotnet run --launch-profile http
 The database schema is created automatically on first run — EF Core applies all pending
 migrations at startup. The API listens on **http://localhost:5099**.
 
+The first run also creates the encryption keys and encrypts any existing rows.
+
+> **Back up `backend/keys/master.key`.** It is gitignored on purpose. Without it, nobody can
+> decrypt the database. Teammates sharing one database need the same file.
+
 ### 4. Run the frontend
 
 In a second terminal:
@@ -127,11 +133,12 @@ Open **http://localhost:5173**.
 ./test-modules.sh
 ```
 
-Runs **152 API assertions** covering every module: validation rules, authorisation
+Runs the API assertions covering every module: validation rules, authorisation
 boundaries, role escalation attempts, password hashing, JWT protection, and the AI
 endpoints. It creates temporary accounts and removes them on exit.
 
-Expected output: `Passed: 152 · Failed: 0`
+Expected output: `Failed: 0`. AI checks show as warnings when no API key is configured.
+The script invites `test@example.com`, so register that account once before the first run.
 
 ---
 
@@ -179,10 +186,17 @@ assign itself a privileged role.
 ### Creating the first administrator
 
 The API refuses to grant `Admin`, `Moderator` or `Judge` at registration, so the first
-administrator must be promoted directly:
+administrator is promoted from the command line:
 
 ```bash
-psql -d ai_innovationhub -c "UPDATE \"Users\" SET \"Role\"='Admin' WHERE \"Email\"='you@example.com';"
+cd backend
+dotnet run -- make-admin you@example.com
+```
+
+If someone loses their phone, let them set up a new authenticator at their next login:
+
+```bash
+dotnet run -- reset-2fa you@example.com
 ```
 
 Subsequent role grants happen through the administration panel.
@@ -199,7 +213,7 @@ fall back to static behaviour — nothing crashes.
 ### Semantic search without pgvector
 
 The requirements suggest pgvector for semantic search, but Homebrew ships no pgvector build
-for PostgreSQL 16. Embeddings are therefore stored as JSON on the `Ideas` table and cosine
+for PostgreSQL 16. Embeddings are therefore stored (encrypted) on the `Ideas` table and cosine
 similarity is computed in `SimilarityHelper.cs`. This is mathematically exact — pgvector's
 contribution is an index that makes large-scale search faster, not more correct.
 
@@ -221,7 +235,8 @@ Ai_InnovationHub/
 │   ├── Services/                 23 services — all business logic
 │   ├── Models/Entities/          17 entities — one per database table
 │   ├── Models/DTOs/              request and response shapes
-│   ├── Data/AppDbContext.cs      25 tables, relationships, indexes
+│   ├── Data/AppDbContext.cs      27 tables, relationships, indexes
+│   ├── Security/                 hand-written ciphers, key manager
 │   ├── Migrations/               EF Core schema history
 │   └── Program.cs                startup, DI, authentication, routing
 ├── frontend/                     React + Vite
@@ -232,8 +247,8 @@ Ai_InnovationHub/
 │       ├── services/             API clients
 │       ├── context/              authentication state
 │       └── constants/            role definitions
-├── test-modules.sh               152 automated API assertions
-└── database-demo.sql             12 annotated queries for inspecting the database
+├── test-modules.sh               automated API assertions
+└── database-demo.sql             14 annotated queries for inspecting the database
 ```
 
 Every source file opens with a header naming its module, MVC layer and the feature it
@@ -267,6 +282,8 @@ pgweb --url "postgresql://$(whoami)@localhost:5432/ai_innovationhub?sslmode=disa
 | `Database migration failed` | PostgreSQL is not running | `brew services start postgresql@16` |
 | AI features return `503` | Free-tier quota exhausted on both providers | Wait, or add a working key to `appsettings.Development.json` |
 | Recommendations show `FALLBACK` | Neither AI provider responded | Expected degradation — check your keys |
+| `master key ... is missing` | `backend/keys/master.key` was deleted or not copied | Restore the original file |
+| Correct 2FA code rejected | Clock differs by over 30 seconds, or the code was already used | Enable automatic time on both devices; wait for the next code |
 | A role change appears to do nothing | Roles are carried inside the JWT | Log out and back in |
 
 ---

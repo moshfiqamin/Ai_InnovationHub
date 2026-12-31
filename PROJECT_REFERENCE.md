@@ -73,7 +73,7 @@ All entries verified free. ✅ = installed · ⬜ = to install
 | **Architecture** | MVC pattern | — | — |
 | **Database** | PostgreSQL 16.14 | Free (open source) | ✅ running on `:5432` |
 | **ORM** | EF Core 10 + Npgsql 10.0.3 | Free (MIT) | ✅ installed, migration applied |
-| **Auth** | JWT bearer + PBKDF2 hashing | Free | ✅ working |
+| **Auth** | PBKDF2 password + authenticator code (2FA) + JWT — see SECURITY.md | Free | ✅ working |
 | **Real-time** | SignalR | Free (in ASP.NET Core) | ⬜ Sprint 2 (M12) |
 | **AI — text** | Gemini `gemini-3.6-flash` | Free (rate-limited) | ✅ **key verified working** |
 | **AI — embeddings** | Gemini `gemini-embedding-001` @ 1536 dims | Free | ✅ **verified working** |
@@ -413,7 +413,7 @@ were verified programmatically; the rest need your eyes.
 | C7 | Invalid email rejected | "Please provide a valid email address." |
 | C8 | Duplicate email rejected | "An account with this email already exists." |
 | C9 | Registration succeeds | Redirects straight to the dashboard |
-| C10 | Login works | `test@example.com` / `secret123` → dashboard |
+| C10 | Login works | `test@example.com` / `secret123` → 6-digit code → dashboard |
 | C11 | Wrong password rejected | "Invalid email or password." |
 | C12 | Show/hide password toggle | Password becomes readable |
 | C13 | Route guard | `/dashboard` while logged out → `/login` |

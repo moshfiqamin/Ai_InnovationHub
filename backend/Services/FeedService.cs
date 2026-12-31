@@ -6,6 +6,7 @@
 //   latest/trending feed · idea cards · like/upvote · comment entry
 //   points · bookmark/save · share · feed filtering
 // ============================================================
+using System.Linq.Expressions;
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
 using AiInnovationHub.Api.Models.Entities;
@@ -38,22 +39,25 @@ public class FeedService : IFeedService
                                                       string? search, CancellationToken ct = default)
     {
         // Only published ideas ever reach the feed — drafts stay private.
-        var q = _db.Ideas.Include(i => i.Author).Where(i => i.IsPublished);
+        var q = _db.Ideas.Where(i => i.IsPublished);
 
         // ---- FILTER: category ----
+        // Categories are encrypted, so SQL cannot compare them: decrypt just
+        // that column, pick the matching ids, and filter by id.
         if (!string.IsNullOrWhiteSpace(category) && category != "All")
-            q = q.Where(i => i.Category == category);
+        {
+            var rows = await q.Select(i => new { i.Id, i.Category }).ToListAsync(ct);
+            var ids = rows.Where(r => r.Category == category).Select(r => r.Id).ToList();
+            q = q.Where(i => ids.Contains(i.Id));
+        }
 
         // ---- FILTER: keyword search across title/problem/solution/tags ----
-        // ILike is PostgreSQL's case-insensitive LIKE, so this stays a
-        // database-side query rather than pulling every row into memory.
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = $"%{search.Trim()}%";
-            q = q.Where(i => EF.Functions.ILike(i.Title, term)
-                          || EF.Functions.ILike(i.Problem, term)
-                          || EF.Functions.ILike(i.Solution, term)
-                          || EF.Functions.ILike(i.Tags, term));
+            var rows = await q.Select(i => new { i.Id, i.Title, i.Problem, i.Solution, i.Tags }).ToListAsync(ct);
+            var ids = rows.Where(r => Format.Matches(search, r.Title, r.Problem, r.Solution, r.Tags))
+                          .Select(r => r.Id).ToList();
+            q = q.Where(i => ids.Contains(i.Id));
         }
 
         // ---- SORT ----
@@ -64,7 +68,7 @@ public class FeedService : IFeedService
             _           => q.OrderByDescending(i => i.PublishedAt),   // "latest"
         };
 
-        var ideas = await q.Take(50).ToListAsync(ct);
+        var ideas = await q.Take(50).Select(ToCard).ToListAsync(ct);
         var ideaIds = ideas.Select(i => i.Id).ToList();
 
         // Fetch this viewer's likes/bookmarks in two queries rather than
@@ -76,13 +80,21 @@ public class FeedService : IFeedService
             .Where(x => x.UserId == viewerId && ideaIds.Contains(x.IdeaId))
             .Select(x => x.IdeaId).ToListAsync(ct);
 
-        return ideas.Select(i => ToCard(i, myLikes.Contains(i.Id), myBookmarks.Contains(i.Id))).ToList();
+        foreach (var card in ideas)
+        {
+            card.LikedByMe = myLikes.Contains(card.Id);
+            card.BookmarkedByMe = myBookmarks.Contains(card.Id);
+        }
+        return ideas;
     }
 
     // ---- Distinct categories, for the filter bar ----
-    public async Task<List<string>> GetCategoriesAsync(CancellationToken ct = default) =>
-        await _db.Ideas.Where(i => i.IsPublished && i.Category != "")
-                       .Select(i => i.Category).Distinct().OrderBy(c => c).ToListAsync(ct);
+    // De-duplicated here, not in SQL: equal categories have different ciphertext.
+    public async Task<List<string>> GetCategoriesAsync(CancellationToken ct = default)
+    {
+        var all = await _db.Ideas.Where(i => i.IsPublished).Select(i => i.Category).ToListAsync(ct);
+        return all.Where(c => c != "").Distinct().Order().ToList();
+    }
 
     // ==========================================================
     // F4 — LIKE / UPVOTE (toggle)
@@ -147,15 +159,20 @@ public class FeedService : IFeedService
     {
         var ideas = await _db.IdeaBookmarks
             .Where(x => x.UserId == userId)
-            .Include(x => x.Idea).ThenInclude(i => i!.Author)
             .OrderByDescending(x => x.CreatedAt)
             .Select(x => x.Idea!)
+            .Select(ToCard)
             .ToListAsync(ct);
 
         var likedIds = await _db.IdeaLikes.Where(l => l.UserId == userId)
                                           .Select(l => l.IdeaId).ToListAsync(ct);
 
-        return ideas.Select(i => ToCard(i, likedIds.Contains(i.Id), true)).ToList();
+        foreach (var card in ideas)
+        {
+            card.LikedByMe = likedIds.Contains(card.Id);
+            card.BookmarkedByMe = true;
+        }
+        return ideas;
     }
 
     // ==========================================================
@@ -204,13 +221,14 @@ public class FeedService : IFeedService
     }
 
     // ---- Entity -> feed card ----
-    private static IdeaCardDto ToCard(Idea i, bool liked, bool bookmarked) => new()
+    // An expression rather than a method, so EF loads (and decrypts) only
+    // the columns a card shows, not the full text and AI results.
+    public static readonly Expression<Func<Idea, IdeaCardDto>> ToCard = i => new IdeaCardDto
     {
         Id = i.Id, Title = i.Title, Summary = i.Summary, Category = i.Category,
         Tags = Format.SplitTags(i.Tags),
         Upvotes = i.Upvotes, Views = i.Views, CommentCount = i.CommentCount,
-        AuthorName = i.Author?.FullName ?? "Unknown", AuthorRole = i.Author?.Role ?? "",
+        AuthorName = i.Author!.FullName, AuthorRole = i.Author.Role,
         CreatedAt = i.CreatedAt, TimeAgo = Format.TimeAgo(i.PublishedAt ?? i.CreatedAt),
-        LikedByMe = liked, BookmarkedByMe = bookmarked,
     };
 }

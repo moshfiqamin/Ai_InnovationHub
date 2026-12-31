@@ -35,17 +35,25 @@ export function AuthProvider({ children }) {
   }
 
   // ---- REGISTER --------------------------------------------
-  // Calls POST /api/auth/register on the AuthController.
-  async function register(fullName, email, password, role) {
-    const { data } = await api.post('/auth/register', { fullName, email, password, role })
-    persistSession(data)
+  // Creates the account and returns the 2FA challenge. The user is not
+  // signed in until verifyCode succeeds.
+  async function register(fullName, email, password, role, phone) {
+    const { data } = await api.post('/auth/register', {
+      fullName, email, password, role, phone: phone || null,
+    })
     return data
   }
 
   // ---- LOGIN -----------------------------------------------
-  // Calls POST /api/auth/login on the AuthController.
+  // Step 1: checks the password and returns the 2FA challenge.
   async function login(email, password) {
     const { data } = await api.post('/auth/login', { email, password })
+    return data
+  }
+
+  // Step 2: checks the 6-digit code. Only this starts a session.
+  async function verifyCode(challengeToken, code) {
+    const { data } = await api.post('/auth/2fa/verify', { challengeToken, code })
     persistSession(data)
     return data
   }
@@ -59,7 +67,7 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
-  const value = { user, loading, register, login, logout, isAuthenticated: !!user }
+  const value = { user, loading, register, login, verifyCode, logout, isAuthenticated: !!user }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

@@ -29,6 +29,9 @@ public class RegisterRequest
     [MinLength(6, ErrorMessage = "Password must be at least 6 characters.")]
     public string Password { get; set; } = string.Empty;
 
+    [RegularExpression(@"^\+?[0-9 ()\-]{6,20}$", ErrorMessage = "Please provide a valid phone number.")]
+    public string? Phone { get; set; }   // optional
+
     public string Role { get; set; } = "Innovator";
 }
 
@@ -40,6 +43,27 @@ public class LoginRequest
 
     [Required]
     public string Password { get; set; } = string.Empty;
+}
+
+// ---- INCOMING: the second login step ----
+public class VerifyCodeRequest
+{
+    [Required] public string ChallengeToken { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Enter the 6-digit code from your authenticator app.")]
+    [RegularExpression(@"^\s*[0-9]{6}\s*$", ErrorMessage = "The code is 6 digits.")]
+    public string Code { get; set; } = string.Empty;
+}
+
+// ---- OUTGOING: password accepted, second factor still needed ----
+// Deliberately contains no JWT and no account details.
+public class TwoFactorChallengeDto
+{
+    public bool TwoFactorRequired { get; set; } = true;
+    public string ChallengeToken { get; set; } = string.Empty;
+    public bool SetupRequired { get; set; }
+    public string? Secret { get; set; }       // setup only: for typing in by hand
+    public string? OtpAuthUri { get; set; }   // setup only: shown as a QR code
 }
 
 // ---- OUTGOING: safe view of a user (no credentials) ----

@@ -14,6 +14,7 @@ export const communityApi = {
   members: (id) => api.get(`/communities/${id}/members`).then(r => r.data),
   posts: (id) => api.get(`/communities/${id}/posts`).then(r => r.data),
   createPost: (id, payload) => api.post(`/communities/${id}/posts`, payload).then(r => r.data),
+  updatePost: (postId, payload) => api.put(`/communities/posts/${postId}`, payload).then(r => r.data),
   upvotePost: (postId) => api.post(`/communities/posts/${postId}/upvote`).then(r => r.data),
   commentPost: (postId, content, parentId = null) =>
     api.post(`/communities/posts/${postId}/comments`, { content, parentId }).then(r => r.data),
@@ -76,6 +77,12 @@ export const adminApi = {
   setRole: (id, role) => api.put(`/admin/users/${id}/role`, { role }).then(r => r.data),
   reports: (status) => api.get('/admin/reports', { params: { status } }).then(r => r.data),
   resolve: (id, action) => api.put(`/admin/reports/${id}/resolve`, null, { params: { action } }).then(r => r.data),
+}
+
+// ---------- SECURITY : KEY MANAGEMENT (admin only) ----------
+export const keyApi = {
+  list: () => api.get('/keys').then(r => r.data),
+  rotate: (purpose) => api.post(`/keys/${purpose}/rotate`).then(r => r.data),
 }
 
 // Reporting is open to every user, so it lives outside adminApi.

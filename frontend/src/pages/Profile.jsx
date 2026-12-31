@@ -27,7 +27,7 @@ export default function Profile() {
       setP(data)
       setForm({
         fullName: data.fullName, bio: data.bio, headline: data.headline,
-        location: data.location, website: data.website,
+        location: data.location, website: data.website, phone: data.phone ?? '',
         skills: data.skills, interests: data.interests,
         expertise: data.expertise, investmentFocus: data.investmentFocus,
         isAvailableForMentoring: data.isAvailableForMentoring,
@@ -75,6 +75,8 @@ export default function Profile() {
               {p.headline && <p className="text-slate-600">{p.headline}</p>}
               <div className="flex flex-wrap gap-3 text-sm text-slate-500 mt-2">
                 {p.location && <span>📍 {p.location}</span>}
+                {p.isMe && <span>✉️ {p.email}</span>}
+                {p.isMe && p.phone && <span>📞 {p.phone}</span>}
                 {p.website && <a href={p.website} target="_blank" rel="noreferrer"
                   className="text-brand-600 hover:underline">🔗 Website</a>}
               </div>
@@ -131,6 +133,13 @@ export default function Profile() {
               <div>
                 <label htmlFor="web" className="label-text">Website</label>
                 <input id="web" value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} className="input-field" />
+              </div>
+              <div>
+                <label htmlFor="ph" className="label-text">
+                  Phone <span className="font-normal text-slate-400">— only you can see this</span>
+                </label>
+                <input id="ph" type="tel" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })}
+                  className="input-field" placeholder="+880 1XXX-XXXXXX" />
               </div>
               <div>
                 <label htmlFor="sk" className="label-text">Skills</label>

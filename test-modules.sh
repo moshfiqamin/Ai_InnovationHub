@@ -94,6 +94,28 @@ except Exception:
 PY
 }
 
+# totp <base32 secret> [step offset] -> the 6-digit code an authenticator app shows
+totp() {
+  python3 - "$1" "${2:-0}" <<'PY'
+import base64, hashlib, hmac, struct, sys, time
+step = int(time.time()) // 30 + int(sys.argv[2])
+mac = hmac.new(base64.b32decode(sys.argv[1]), struct.pack('>Q', step), hashlib.sha1).digest()
+o = mac[-1] & 15
+print('%06d' % ((struct.unpack('>I', mac[o:o+4])[0] & 0x7fffffff) % 1000000))
+PY
+}
+
+# verify_code <challenge token> <code> -> second login step, echoes HTTP status
+verify_code() {
+  printf '{"challengeToken":"%s","code":"%s"}' "$1" "$2" > "$REQ"
+  post auth/2fa/verify
+}
+
+# Accounts created by this run, removed at the end. E-mails are encrypted, so
+# they cannot be found with LIKE any more.
+USER_IDS=""
+remember_user() { USER_IDS="$USER_IDS,'$(field user.id)'"; }
+
 sqlq() { psql -d "$DB" -tAc "$1" 2>/dev/null | tr -d '[:space:]'; }
 
 # ============================================================
@@ -141,6 +163,13 @@ write_json <<EOF
 {"fullName":"Test Person","email":"$EMAIL","password":"secret123","role":"Innovator"}
 EOF
 check "Valid registration accepted" "$(post auth/register)" "200"
+check "  ...but no JWT before the second factor" "$(field token)" "MISSING"
+check "  ...asks for authenticator setup" "$(field setupRequired)" "True"
+CHALLENGE=$(field challengeToken); SECRET=$(field secret)
+check "Wrong 2FA code rejected" "$(verify_code "$CHALLENGE" 000000)" "400"
+LAST_CODE=$(totp "$SECRET")
+check "Correct 2FA code accepted" "$(verify_code "$CHALLENGE" "$LAST_CODE")" "200"
+remember_user
 TOKEN=$(field token)
 check "  ...returns a JWT" "$([ "$TOKEN" != MISSING ] && [ -n "$TOKEN" ] && echo yes || echo no)" "yes"
 check "  ...returns the user's role" "$(field user.role)" "Innovator"
@@ -160,6 +189,8 @@ for R in Innovator Researcher Entrepreneur Mentor Investor Organization; do
 {"fullName":"Role Tester","email":"role_${R}_$STAMP@x.com","password":"secret123","role":"$R"}
 EOF
   post auth/register >/dev/null
+  verify_code "$(field challengeToken)" "$(totp "$(field secret)")" >/dev/null
+  remember_user
   check "Self-service role accepted: $R" "$(field user.role)" "$R"
 done
 
@@ -168,13 +199,15 @@ for BAD in Admin Moderator Judge SuperUser; do
 {"fullName":"Escalation Tester","email":"esc_${BAD}_$STAMP@x.com","password":"secret123","role":"$BAD"}
 EOF
   post auth/register >/dev/null
+  verify_code "$(field challengeToken)" "$(totp "$(field secret)")" >/dev/null
+  remember_user
   check "Privileged role BLOCKED: $BAD" "$(field user.role)" "Innovator"
 done
 
 # Scoped to THIS run's accounts. A legitimately promoted Admin may exist
 # on the platform (granted through M14), so a global count would be wrong.
 check "No privileged role reached the database via registration" \
-  "$(sqlq "SELECT COUNT(*) FROM \"Users\" WHERE \"Email\" LIKE '%$STAMP%' AND \"Role\" IN ('Admin','Moderator','Judge','SuperUser');")" "0"
+  "$(sqlq "SELECT COUNT(*) FROM \"Users\" WHERE \"Id\" IN (${USER_IDS#,}) AND \"Role\" IN ('Admin','Moderator','Judge','SuperUser');")" "0"
 
 # ============================================================
 head2 "4. M1 — LOGIN  (NFR4 Security)"
@@ -183,7 +216,13 @@ write_json <<EOF
 {"email":"$EMAIL","password":"secret123"}
 EOF
 check "Correct credentials accepted" "$(post auth/login)" "200"
+check "  ...but password alone gives no JWT" "$(field token)" "MISSING"
+check "  ...secret is not shown again" "$(field secret)" "None"
+CHALLENGE=$(field challengeToken)
+check "An already used 2FA code is rejected" "$(verify_code "$CHALLENGE" "$LAST_CODE")" "400"
+check "A fresh 2FA code completes the login" "$(verify_code "$CHALLENGE" "$(totp "$SECRET" 1)")" "200"
 TOKEN=$(field token)
+check "A used challenge cannot be replayed" "$(verify_code "$CHALLENGE" "$(totp "$SECRET" 1)")" "400"
 
 write_json <<EOF
 {"email":"$EMAIL","password":"wrongpassword"}
@@ -202,6 +241,9 @@ check "Raw password never stored" \
   "$(sqlq "SELECT COUNT(*) FROM \"Users\" WHERE \"PasswordHash\"='secret123';")" "0"
 check "Each user has a unique salt" \
   "$(sqlq "SELECT CASE WHEN COUNT(DISTINCT \"PasswordSalt\")=COUNT(*) THEN 'unique' ELSE 'reused' END FROM \"Users\";")" "unique"
+
+check "User details are stored as RSA ciphertext" \
+  "$(sqlq "SELECT COUNT(*) FROM \"Users\" WHERE \"FullName\" NOT LIKE 'enc\$RSA\$%' OR \"Email\" NOT LIKE 'enc\$RSA\$%';")" "0"
 
 # ============================================================
 head2 "5. M1 — PROTECTED ROUTES  (NFR2)"
@@ -310,6 +352,15 @@ PY2
 )
 check "F1 drafts stay private in the feed" "$DRAFT_LEAK" "private"
 check "F1 drafts visible to their author" "$(get ideas/mine "$TOKEN")" "200"
+
+write_json <<EOF
+{"title":"Edited test idea $STAMP","problem":"An edited problem statement that is long enough.","solution":"An edited solution statement that is long enough.","category":"Other","tags":"test","publish":false}
+EOF
+check "F1 author can edit an idea" "$(put "ideas/$TEST_IDEA")" "200"
+get "ideas/$TEST_IDEA" "$TOKEN" >/dev/null
+check "  ...edit is saved and decrypted on read" "$(field title)" "Edited test idea $STAMP"
+check "Ideas are stored as ECC ciphertext" \
+  "$(sqlq "SELECT COUNT(*) FROM \"Ideas\" WHERE \"Title\" NOT LIKE 'enc\$ECC\$%' OR \"Problem\" NOT LIKE 'enc\$ECC\$%';")" "0"
 
 check "F1 publish a draft" "$(post "ideas/$TEST_IDEA/publish")" "200"
 
@@ -462,6 +513,15 @@ EOF
 check "Create a post (creator is auto-joined)" "$(post "communities/$TEST_COMM/posts")" "200"
 TEST_POST=$(field id)
 
+write_json <<EOF
+{"title":"Edited test post","content":"Edited content written by the automated test suite."}
+EOF
+check "Author can edit a post" "$(put "communities/posts/$TEST_POST")" "200"
+get "communities/$TEST_COMM/posts" "$TOKEN" >/dev/null
+check "  ...edit is saved and decrypted on read" "$(field 0.title)" "Edited test post"
+check "Posts are stored as ECC ciphertext" \
+  "$(sqlq "SELECT COUNT(*) FROM \"CommunityPosts\" WHERE \"Title\" NOT LIKE 'enc\$ECC\$%' OR \"Content\" NOT LIKE 'enc\$ECC\$%';")" "0"
+
 curl -s -o "$RES" -X POST "$API/communities/posts/$TEST_POST/upvote" -H "Authorization: Bearer $TOKEN" >/dev/null
 check "F5 post upvote toggles on" "$(field active)" "True"
 curl -s -o "$RES" -X POST "$API/communities/posts/$TEST_POST/upvote" -H "Authorization: Bearer $TOKEN" >/dev/null
@@ -581,6 +641,10 @@ head2 "24. M14 — F20 ADMIN & AI MODERATION"
 check "Non-admin blocked from /admin/stats"   "$(get admin/stats "$TOKEN")" "403"
 check "Non-admin blocked from /admin/users"   "$(get admin/users "$TOKEN")" "403"
 check "Non-admin blocked from /admin/reports" "$(get admin/reports "$TOKEN")" "403"
+check "Non-admin blocked from key list"       "$(get keys "$TOKEN")" "403"
+write_json <<< '{}'
+check "Non-admin blocked from key rotation"   "$(post keys/PostData/rotate)" "403"
+check "Public keys are distributed"           "$(get keys/public "$TOKEN")" "200"
 
 # Reporting, however, is open to every signed-in user.
 write_json <<EOF
@@ -597,13 +661,12 @@ check "Report on missing content rejected" "$(post moderation/report)" "400"
 # ============================================================
 head2 "25. CLEANUP"
 # ============================================================
-sqlq "DELETE FROM \"ContentReports\" WHERE \"Reason\" LIKE '%Automated test%';" >/dev/null
+IDS="${USER_IDS#,}"
+sqlq "DELETE FROM \"ContentReports\" WHERE \"ReporterId\" IN ($IDS);" >/dev/null
 sqlq "DELETE FROM \"Communities\" WHERE \"Name\" LIKE '%$STAMP%';" >/dev/null
 sqlq "DELETE FROM \"Challenges\" WHERE \"Title\" LIKE '%$STAMP%';" >/dev/null
-sqlq "DELETE FROM \"Projects\" WHERE \"Title\" LIKE '%$STAMP%';" >/dev/null
-sqlq "DELETE FROM \"Ideas\" WHERE \"Title\" LIKE '%$STAMP%';" >/dev/null
-sqlq "DELETE FROM \"Comments\" WHERE \"Content\" LIKE '%$STAMP%';" >/dev/null
-REMOVED=$(sqlq "WITH d AS (DELETE FROM \"Users\" WHERE \"Email\" LIKE '%$STAMP%' RETURNING 1) SELECT COUNT(*) FROM d;")
+# Ideas, projects and comments are removed with their author.
+REMOVED=$(sqlq "WITH d AS (DELETE FROM \"Users\" WHERE \"Id\" IN ($IDS) RETURNING 1) SELECT COUNT(*) FROM d;")
 green "  Removed $REMOVED temporary test account(s), plus test ideas/projects/comments"
 rm -f "$REQ" "$RES"
 

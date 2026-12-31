@@ -8,6 +8,7 @@
 using System.Text;
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
+using AiInnovationHub.Api.Security;
 using AiInnovationHub.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
@@ -31,6 +32,14 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // without touching controllers (NFR8, NFR11).
 // ============================================================
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();  // second login step
+
+// ---- SECURITY (CSE447) ----
+// Singletons: the unlocked keys are held in memory once per process.
+builder.Services.AddSingleton<KeyManager>();
+builder.Services.AddSingleton<FieldCipher>();
+builder.Services.AddScoped<EncryptedDataMaintenance>();
+
 builder.Services.AddScoped<IDashboardService, DashboardService>();  // M3
 builder.Services.AddScoped<IFeedService, FeedService>();            // M4
 builder.Services.AddScoped<IIdeaService, IdeaService>();            // M5
@@ -75,6 +84,17 @@ builder.Services
             ValidAudience = builder.Configuration["Jwt:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
             ClockSkew = TimeSpan.Zero,         // no grace period past expiry
+        };
+
+        // Also refuse tokens issued before two-step login existed.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                if (context.Principal?.HasClaim(TokenService.TwoFactorClaim, "true") != true)
+                    context.Fail("Two-step authentication is required.");
+                return Task.CompletedTask;
+            },
         };
     });
 
@@ -134,16 +154,50 @@ using (var scope = app.Services.CreateScope())
         db.Database.Migrate();
         app.Logger.LogInformation("Database is up to date.");
 
+        // Load (or on first run create) the encryption keys, then encrypt
+        // any rows that are still plaintext or use an old key version.
+        app.Services.GetRequiredService<KeyManager>().InitializeAsync().GetAwaiter().GetResult();
+        scope.ServiceProvider.GetRequiredService<EncryptedDataMaintenance>()
+             .BringUpToDateAsync().GetAwaiter().GetResult();
+
         // Seed the F16 badge catalogue if it is missing (idempotent).
         var badges = scope.ServiceProvider.GetRequiredService<IBadgeService>();
         badges.SeedAsync().GetAwaiter().GetResult();
         app.Logger.LogInformation("Badge catalogue seeded.");
     }
-    catch (Exception ex)
+    catch (Exception ex) when (ex is not KeyManagementException)   // wrong or missing master key: stop
     {
         // Do not crash the API if Postgres is down — log clearly instead (NFR10).
         app.Logger.LogError(ex, "Database migration failed. Is PostgreSQL running?");
     }
+}
+
+// ============================================================
+// MAINTENANCE COMMANDS — run, print the result, and exit.
+//   dotnet run -- make-admin you@example.com
+//   dotnet run -- reset-2fa  you@example.com    (lost phone)
+// E-mails are encrypted, so these replace hand-written SQL.
+// ============================================================
+if (args is ["make-admin" or "reset-2fa", var targetEmail])
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var index = app.Services.GetRequiredService<FieldCipher>().EmailIndex(targetEmail);
+    var user = db.Users.FirstOrDefault(u => u.EmailIndex == index);
+    if (user is null)
+    {
+        Console.Error.WriteLine($"No account uses {targetEmail}.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    if (args[0] == "make-admin") user.Role = "Admin";
+    else { user.TwoFactorEnabled = false; user.TotpSecret = null; user.CodeLockedUntil = null; user.FailedCodeCount = 0; }
+    db.SaveChanges();
+    Console.WriteLine(args[0] == "make-admin"
+        ? $"{targetEmail} is now an Admin. Log out and back in to use it."
+        : $"{targetEmail} will set up a new authenticator at the next login.");
+    return;
 }
 
 // ============================================================

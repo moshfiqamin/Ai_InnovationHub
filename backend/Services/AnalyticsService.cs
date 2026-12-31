@@ -56,12 +56,13 @@ public class AnalyticsService : IAnalyticsService
         }
 
         // ---- Ideas grouped by category ----
-        var byCategory = await _db.Ideas
-            .Where(i => i.IsPublished && i.Category != "")
-            .GroupBy(i => i.Category)
+        // Counted here, not in SQL: equal categories have different ciphertext.
+        var categories = await _db.Ideas.Where(i => i.IsPublished).Select(i => i.Category).ToListAsync(ct);
+        var byCategory = categories.Where(c => c != "")
+            .GroupBy(c => c)
             .Select(g => new { Category = g.Key, Count = g.Count() })
             .OrderByDescending(g => g.Count).Take(6)
-            .ToListAsync(ct);
+            .ToList();
 
         foreach (var g in byCategory)
         {

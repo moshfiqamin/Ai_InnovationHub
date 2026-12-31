@@ -143,6 +143,7 @@ export function CommunityDetail() {
   const [posts, setPosts] = useState([])
   const [members, setMembers] = useState([])
   const [form, setForm] = useState({ title: '', content: '' })
+  const [editing, setEditing] = useState(null)   // { id, title, content } of the post being edited
   const [replyTo, setReplyTo] = useState(null)
   const [replyText, setReplyText] = useState('')
   const [error, setError] = useState('')
@@ -166,6 +167,17 @@ export function CommunityDetail() {
       await communityApi.createPost(id, form)
       setForm({ title: '', content: '' }); setError(''); await load()
     } catch (err) { setError(describeError(err, 'Could not create that post.')) }
+  }
+
+  async function savePost(e) {
+    e.preventDefault()
+    if (editing.title.trim().length < 3 || editing.content.trim().length < 5) {
+      setError('Give your post a title (3+ chars) and some content (5+ chars).'); return
+    }
+    try {
+      await communityApi.updatePost(editing.id, { title: editing.title, content: editing.content })
+      setEditing(null); setError(''); await load()
+    } catch (err) { setError(describeError(err, 'Could not save that post.')) }
   }
 
   async function upvote(postId) {
@@ -252,9 +264,23 @@ export function CommunityDetail() {
                     ⚠ Flagged by AI moderation — awaiting review
                   </div>
                 )}
-                <h3 className="font-bold text-slate-900 mb-1">{p.title}</h3>
-                <p className="text-xs text-slate-500 mb-3">{p.authorName} · {p.timeAgo}</p>
-                <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line mb-4">{p.content}</p>
+                {editing?.id === p.id ? (
+                  <form onSubmit={savePost} className="space-y-3 mb-4">
+                    <input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                      aria-label="Edit post title" className="input-field" autoFocus />
+                    <textarea rows={4} value={editing.content}
+                      onChange={(e) => setEditing({ ...editing, content: e.target.value })}
+                      aria-label="Edit post content" className="input-field resize-y" />
+                    <div className="flex gap-2">
+                      <button type="submit" className="btn-primary !py-2 !px-4 text-sm">Save changes</button>
+                      <button type="button" onClick={() => setEditing(null)} className="btn-ghost !py-2 !px-4 text-sm">Cancel</button>
+                    </div>
+                  </form>
+                ) : (<>
+                  <h3 className="font-bold text-slate-900 mb-1">{p.title}</h3>
+                  <p className="text-xs text-slate-500 mb-3">{p.authorName} · {p.timeAgo}</p>
+                  <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line mb-4">{p.content}</p>
+                </>)}
 
                 <div className="flex items-center gap-1 pt-3 border-t border-slate-100">
                   <button onClick={() => upvote(p.id)} aria-pressed={p.upvotedByMe}
@@ -266,6 +292,12 @@ export function CommunityDetail() {
                     className="text-sm text-slate-500 hover:bg-slate-100 px-2.5 py-1.5 rounded-lg transition">
                     💬 {p.commentCount}
                   </button>
+                  {p.isMine && (
+                    <button onClick={() => setEditing({ id: p.id, title: p.title, content: p.content })}
+                      className="text-sm text-slate-500 hover:bg-slate-100 px-2.5 py-1.5 rounded-lg transition">
+                      Edit
+                    </button>
+                  )}
                   <button onClick={() => report(p.id, p.title)}
                     className="ml-auto text-xs text-slate-400 hover:text-red-600 px-2 py-1.5 rounded transition">
                     Report

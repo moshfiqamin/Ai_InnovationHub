@@ -6,7 +6,7 @@
 //   requirements.pdf suggests pgvector for semantic search, but
 //   Homebrew ships no pgvector build for PostgreSQL 16 (see
 //   PROJECT_REFERENCE O7). Rather than block F3, embeddings are
-//   stored as JSON on the Ideas table and cosine similarity is
+//   stored on the Ideas table (encrypted) and cosine similarity is
 //   computed here in C#.
 //   This is exact, not approximate — pgvector's index is a speed
 //   optimisation, not a correctness one. At course scale (hundreds
@@ -40,12 +40,26 @@ public static class SimilarityHelper
     }
 
     // ---- SERIALISE for the EmbeddingJson column ----
-    public static string Serialize(float[] vector) => JsonSerializer.Serialize(vector);
+    // Each number is stored as one signed byte instead of ~12 characters of
+    // JSON. The column is encrypted block by block, so 2 KB instead of 20 KB
+    // makes search ten times faster; similarity changes by under 0.001.
+    private const string CompactPrefix = "q8:";
+
+    public static string Serialize(float[] vector)
+    {
+        if (vector.Length == 0) return "";
+        float max = vector.Max(Math.Abs);
+        if (max == 0) max = 1;
+        var bytes = vector.Select(v => unchecked((byte)(sbyte)MathF.Round(v / max * 127))).ToArray();
+        return CompactPrefix + Convert.ToBase64String(bytes);
+    }
 
     // ---- DESERIALISE, tolerating null/corrupt values ----
     public static float[] Deserialize(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return Array.Empty<float>();
+        if (json.StartsWith(CompactPrefix, StringComparison.Ordinal))
+            return Convert.FromBase64String(json[CompactPrefix.Length..]).Select(b => (float)unchecked((sbyte)b)).ToArray();
         try { return JsonSerializer.Deserialize<float[]>(json) ?? Array.Empty<float>(); }
         catch { return Array.Empty<float>(); }
     }

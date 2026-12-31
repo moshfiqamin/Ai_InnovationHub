@@ -38,6 +38,7 @@ export default function App() {
       <Route path="/dashboard"        element={<Guard><Dashboard /></Guard>} />       {/* M3  F18,F19 */}
       <Route path="/feed"             element={<Guard><Feed /></Guard>} />            {/* M4  F4      */}
       <Route path="/ideas/new"        element={<Guard><IdeaNew /></Guard>} />         {/* M5  F1      */}
+      <Route path="/ideas/:id/edit"   element={<Guard><IdeaNew /></Guard>} />         {/* M5  F1      */}
       <Route path="/ideas/:id"        element={<Guard><IdeaDetail /></Guard>} />      {/* M5  F2,F3,F11,F12 */}
       <Route path="/projects"         element={<Guard><Projects /></Guard>} />        {/* M6  F8      */}
       <Route path="/projects/:id"     element={<Guard><ProjectWorkspace /></Guard>} />{/* M6  F7-F10  */}

@@ -15,14 +15,16 @@ import { describeError } from '../services/api'
 import Logo from '../components/Logo'
 import { SELECTABLE_ROLES, ASSIGNED_ROLES, DEFAULT_ROLE } from '../constants/roles'
 import Banner from '../components/Banner'
+import TwoFactorStep from '../components/TwoFactorStep'
 
 export default function Register() {
   const { register } = useAuth()
   const navigate = useNavigate()
 
   const [form, setForm] = useState({
-    fullName: '', email: '', password: '', confirmPassword: '', role: DEFAULT_ROLE,
+    fullName: '', email: '', phone: '', password: '', confirmPassword: '', role: DEFAULT_ROLE,
   })
+  const [challenge, setChallenge] = useState(null)   // set once the account is created
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showAssigned, setShowAssigned] = useState(false)
@@ -58,6 +60,8 @@ export default function Register() {
     if (!form.fullName.trim())                  return 'Please enter your full name.'
     if (!form.email.trim())                     return 'Please enter your email address.'
     if (!/^\S+@\S+\.\S+$/.test(form.email))     return 'Please enter a valid email address.'
+    if (form.phone.trim() && !/^\+?[0-9 ()-]{6,20}$/.test(form.phone.trim()))
+                                                return 'Please enter a valid phone number.'
     if (form.password.length < 6)               return 'Password must be at least 6 characters.'
     if (form.password !== form.confirmPassword) return 'Passwords do not match.'
     return ''
@@ -70,8 +74,8 @@ export default function Register() {
 
     setSubmitting(true)
     try {
-      await register(form.fullName.trim(), form.email.trim(), form.password, form.role)
-      navigate('/dashboard')
+      setChallenge(await register(
+        form.fullName.trim(), form.email.trim(), form.password, form.role, form.phone.trim()))
     } catch (err) {
       setError(describeError(err, 'Registration failed. Please try again.'))
     } finally {
@@ -138,6 +142,11 @@ export default function Register() {
           {/* Small-screen brand mark */}
           <Link to="/" className="lg:hidden inline-block mb-8"><Logo /></Link>
 
+          {challenge ? (
+            // The account already exists here, so "Back" leads to sign-in.
+            <TwoFactorStep challenge={challenge} onDone={() => navigate('/dashboard')}
+              onBack={() => navigate('/login')} />
+          ) : (<>
           <h1 className="text-3xl font-extrabold text-slate-900 mb-1">Create your account</h1>
           <p className="text-slate-500 mb-8">Free forever. No card required.</p>
 
@@ -156,6 +165,15 @@ export default function Register() {
               <input id="email" name="email" type="email" autoComplete="email"
                 value={form.email} onChange={handleChange}
                 className="input-field" placeholder="you@example.com" />
+            </div>
+
+            <div>
+              <label htmlFor="phone" className="label-text">
+                Phone <span className="font-normal text-slate-400">— optional, only you can see it</span>
+              </label>
+              <input id="phone" name="phone" type="tel" autoComplete="tel"
+                value={form.phone} onChange={handleChange}
+                className="input-field" placeholder="+880 1XXX-XXXXXX" />
             </div>
 
             {/* ---- ROLE SELECTION (M1) ---- */}
@@ -248,6 +266,7 @@ export default function Register() {
             Already registered?{' '}
             <Link to="/login" className="text-brand-600 font-semibold hover:underline">Sign in</Link>
           </p>
+          </>)}
         </div>
       </main>
     </div>

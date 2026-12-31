@@ -20,6 +20,7 @@ import Avatar from '../components/Avatar'
 import EmptyState from '../components/EmptyState'
 import PageShell from '../components/PageShell'
 import Tabs from '../components/Tabs'
+import KeyManagement from '../components/KeyManagement'
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend)
 
@@ -94,7 +95,9 @@ export default function Admin() {
         <Banner tone="success">{notice}</Banner>
         <Banner>{error}</Banner>
 
-        <Tabs items={['Overview', 'Users', 'Moderation']} value={tab} onChange={setTab} className="mb-6" />
+        <Tabs items={isAdmin ? ['Overview', 'Users', 'Moderation', 'Keys'] : ['Moderation']} value={tab} onChange={setTab} className="mb-6" />
+        {tab === 'Keys' && isAdmin && <KeyManagement />}
+
         {/* ================= OVERVIEW ================= */}
         {tab === 'Overview' && stats && (
           <>

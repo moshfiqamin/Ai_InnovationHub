@@ -5,8 +5,9 @@
 //          Handles requests/responses only — hashing lives in
 //          PasswordHasher, token creation in TokenService.
 // ROUTES :
-//   POST /api/auth/register  create an account and sign in
-//   POST /api/auth/login     sign in to an existing account
+//   POST /api/auth/register    create an account, start 2FA setup
+//   POST /api/auth/login       step 1: check e-mail and password
+//   POST /api/auth/2fa/verify  step 2: check the code, issue the JWT
 //   GET  /api/auth/me        return the current user (JWT required)
 // NOTE   : The CSE470 guide excludes login/registration from the
 //          20 counted features — this is supporting infrastructure.
@@ -15,6 +16,7 @@ using System.Security.Claims;
 using AiInnovationHub.Api.Data;
 using AiInnovationHub.Api.Models.DTOs;
 using AiInnovationHub.Api.Models.Entities;
+using AiInnovationHub.Api.Security;
 using AiInnovationHub.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,6 +30,8 @@ public class AuthController : BaseApiController
 {
     private readonly AppDbContext _db;
     private readonly ITokenService _tokens;
+    private readonly ITwoFactorService _twoFactor;
+    private readonly FieldCipher _cipher;
 
     // ---- ROLE ALLOW-LIST ----
     // The only roles a visitor may assign to themselves during registration.
@@ -39,15 +43,17 @@ public class AuthController : BaseApiController
     };
 
     // Dependencies arrive through the constructor (DI, configured in Program.cs)
-    public AuthController(AppDbContext db, ITokenService tokens)
+    public AuthController(AppDbContext db, ITokenService tokens, ITwoFactorService twoFactor, FieldCipher cipher)
     {
         _db = db;
         _tokens = tokens;
+        _twoFactor = twoFactor;
+        _cipher = cipher;
     }
 
     // ==========================================================
     // POST /api/auth/register
-    // Creates an account, logs the first activity, returns a JWT.
+    // Creates an account and returns the QR-code details for 2FA setup.
     // ==========================================================
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] RegisterRequest req, CancellationToken ct)
@@ -61,7 +67,9 @@ public class AuthController : BaseApiController
         var email = req.Email.Trim().ToLowerInvariant();
 
         // ---- 2. REJECT DUPLICATE EMAILS ----
-        if (await _db.Users.AnyAsync(u => u.Email == email, ct))
+        // E-mails are encrypted, so the lookup uses their keyed fingerprint.
+        var emailIndex = _cipher.EmailIndex(email);
+        if (await _db.Users.AnyAsync(u => u.EmailIndex == emailIndex, ct))
             return Conflict(new ErrorResponse("An account with this email already exists."));
 
         // ---- 3. RESTRICT ROLE VALUES ----
@@ -79,7 +87,9 @@ public class AuthController : BaseApiController
         var user = new User
         {
             FullName     = req.FullName.Trim(),
-            Email        = email,
+            Email        = email,        // encrypted on save, like FullName and Phone
+            EmailIndex   = emailIndex,
+            Phone        = req.Phone?.Trim() ?? "",
             PasswordHash = hash,
             PasswordSalt = salt,
             Role         = role,
@@ -95,15 +105,22 @@ public class AuthController : BaseApiController
             Description = "Joined AI_InnovationHub",
         });
 
-        await _db.SaveChangesAsync(ct);
-
-        // ---- 6. ISSUE A TOKEN so the user is signed in immediately ----
-        return Ok(new AuthResponse { Token = _tokens.CreateToken(user), User = ToDto(user) });
+        // ---- 6. START 2FA SETUP (also saves the new account) ----
+        // No JWT yet: the user is signed in once the first code is confirmed.
+        try
+        {
+            return Ok(await _twoFactor.StartAsync(user, ct));
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        {
+            // Two sign-ups with the same address at the same instant.
+            return Conflict(new ErrorResponse("An account with this email already exists."));
+        }
     }
 
     // ==========================================================
     // POST /api/auth/login
-    // Verifies credentials and returns a JWT.
+    // Step 1: verifies the password. Returns a challenge, not a JWT.
     // ==========================================================
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest req, CancellationToken ct)
@@ -111,8 +128,8 @@ public class AuthController : BaseApiController
         if (!ModelState.IsValid)
             return Fail("Please enter a valid email and password.");
 
-        var email = req.Email.Trim().ToLowerInvariant();
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        var emailIndex = _cipher.EmailIndex(req.Email);
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.EmailIndex == emailIndex, ct);
 
         // ---- SECURITY: identical message for "no such user" and
         // "wrong password". Revealing which one is wrong would let an
@@ -120,7 +137,20 @@ public class AuthController : BaseApiController
         if (user is null || !PasswordHasher.VerifyPassword(req.Password, user.PasswordHash, user.PasswordSalt))
             return Unauthorized(new ErrorResponse("Invalid email or password."));
 
-        return Ok(new AuthResponse { Token = _tokens.CreateToken(user), User = ToDto(user) });
+        return Ok(await _twoFactor.StartAsync(user, ct));
+    }
+
+    // ==========================================================
+    // POST /api/auth/2fa/verify
+    // Step 2: the only place in the application that issues a JWT.
+    // ==========================================================
+    [HttpPost("2fa/verify")]
+    public async Task<IActionResult> VerifyCode([FromBody] VerifyCodeRequest req, CancellationToken ct)
+    {
+        var (user, error) = await _twoFactor.VerifyAsync(req.ChallengeToken, req.Code, ct);
+        return user is null
+            ? Fail(error)
+            : Ok(new AuthResponse { Token = _tokens.CreateToken(user), User = ToDto(user) });
     }
 
     // ==========================================================

@@ -25,7 +25,7 @@ SELECT current_database()  AS database,
 
 
 -- ============================================================
--- 2. TWENTY-FIVE TABLES, WITH LIVE ROW COUNTS
+-- 2. TWENTY-SEVEN TABLES, WITH LIVE ROW COUNTS
 --    One table per thing the application stores.
 -- ============================================================
 SELECT relname AS table_name, n_live_tup AS rows
@@ -34,10 +34,15 @@ ORDER BY n_live_tup DESC, relname;
 
 
 -- ============================================================
--- 3. THE ACCOUNTS, AND THE ROLE SYSTEM
---    Nine roles exist; these are the ones currently in use.
+-- 3. THE ACCOUNTS ARE RSA-ENCRYPTED
+--    Someone who steals this database sees only ciphertext:
+--    enc$RSA$<key version>$<data>. The role stays readable because
+--    the server filters by it.
 -- ============================================================
-SELECT "FullName", "Email", "Role", "ReputationPoints"
+SELECT left("FullName", 28) || '...' AS full_name,
+       left("Email", 28) || '...'    AS email,
+       left("EmailIndex", 12) || '...' AS email_lookup_hmac,
+       "TwoFactorEnabled", "Role", "ReputationPoints"
 FROM "Users"
 ORDER BY "ReputationPoints" DESC, "Role";
 
@@ -47,9 +52,9 @@ ORDER BY "ReputationPoints" DESC, "Role";
 --    Each row has a DIFFERENT salt, so two people with the same
 --    password still get completely different hashes.
 --    (PBKDF2, 100,000 iterations, written by hand in
---     backend/Services/PasswordHasher.cs)
+--     backend/Security/Hashing.cs)
 -- ============================================================
-SELECT "Email",
+SELECT "Id",
        left("PasswordHash", 24) || '...' AS stored_hash,
        left("PasswordSalt", 16) || '...' AS unique_salt
 FROM "Users";
@@ -64,7 +69,8 @@ FROM "Users" WHERE "PasswordHash" = 'secret123';
 --    Ideas do not store the author's name. They store an ID that
 --    points at the Users table. This is what "relational" means.
 -- ============================================================
-SELECT i."Title", i."Category", i."Upvotes", u."FullName" AS author
+SELECT left(i."Title", 28) || '...' AS title_ecc, i."Upvotes",
+       left(u."FullName", 28) || '...' AS author_rsa
 FROM "Ideas" i
 JOIN "Users" u ON u."Id" = i."AuthorId"
 WHERE i."IsPublished" = true
@@ -94,18 +100,18 @@ WHERE tablename = 'IdeaLikes' AND indexdef LIKE '%UNIQUE%';
 --    embedding model. Comparing two of these mathematically is
 --    what powers similar-idea detection and semantic search.
 -- ============================================================
-SELECT left("Title", 40) AS idea,
+SELECT "Id" AS idea,
        CASE WHEN "EmbeddingJson" IS NULL
             THEN 'none'
-            ELSE (length("EmbeddingJson") / 1000) || ' KB vector' END AS meaning_vector,
+            ELSE (length("EmbeddingJson") / 1000) || ' KB encrypted vector' END AS meaning_vector,
        CASE WHEN "AiAnalysis"  IS NULL THEN 'no' ELSE 'yes' END AS ai_analysed,
        CASE WHEN "SwotJson"    IS NULL THEN 'no' ELSE 'yes' END AS swot_generated
 FROM "Ideas"
 ORDER BY "CreatedAt" DESC;
 
--- The first ten numbers of one actual vector:
-SELECT left("Title", 40) AS idea,
-       left("EmbeddingJson", 90) || ' ...' AS first_few_dimensions
+-- The vector is derived from the idea's text, so it is encrypted too:
+SELECT "Id" AS idea,
+       left("EmbeddingJson", 90) || ' ...' AS stored_value
 FROM "Ideas" WHERE "EmbeddingJson" IS NOT NULL LIMIT 1;
 
 
@@ -113,7 +119,7 @@ FROM "Ideas" WHERE "EmbeddingJson" IS NOT NULL LIMIT 1;
 -- 8. THE FULL PICTURE FOR ONE USER
 --    Six tables joined to show everything one account has done.
 -- ============================================================
-SELECT u."FullName",
+SELECT u."Id",
        u."Role",
        u."ReputationPoints"                                        AS reputation,
        (SELECT count(*) FROM "Ideas"        WHERE "AuthorId" = u."Id") AS ideas,
@@ -141,10 +147,10 @@ ORDER BY b."Threshold";
 --     A ReporterId of NULL means the AI raised it, not a person.
 -- ============================================================
 SELECT r."TargetType",
-       left(r."TargetPreview", 45) AS content,
+       left(r."TargetPreview", 28) || '...' AS content_ecc,
        r."Status",
        r."AiVerdict",
-       COALESCE(u."FullName", 'AI moderation') AS raised_by,
+       COALESCE(u."Id"::text, 'AI moderation') AS raised_by,
        r."CreatedAt"
 FROM "ContentReports" r
 LEFT JOIN "Users" u ON u."Id" = r."ReporterId"
@@ -165,7 +171,28 @@ ORDER BY "MigrationId";
 --     Register a new account in the browser, then run this.
 --     The row appears immediately. Nothing is faked or hardcoded.
 -- ============================================================
-SELECT "FullName", "Email", "Role", "CreatedAt"
+SELECT left("FullName", 40) AS full_name, left("Email", 40) AS email, "Role", "CreatedAt"
 FROM "Users"
 ORDER BY "CreatedAt" DESC
 LIMIT 3;
+
+
+-- ============================================================
+-- 13. KEY MANAGEMENT
+--     Two asymmetric algorithms plus the HMAC lookup key. Private
+--     keys are themselves RSA-encrypted; the master key that opens
+--     them is in backend/keys/master.key, not in this database.
+-- ============================================================
+SELECT "Purpose", "Algorithm", "Version", "Status",
+       left("WrappedPrivateKey", 24) || '...' AS private_key_encrypted,
+       "CreatedAt", "RetiredAt"
+FROM "CryptoKeys"
+ORDER BY "Purpose", "Version";
+
+
+-- ============================================================
+-- 14. ENCRYPTION IS RANDOMISED
+--     Ideas sharing a category still have different ciphertext, so
+--     distinct_values equals ideas even when categories repeat.
+-- ============================================================
+SELECT count(*) AS ideas, count(DISTINCT "Category") AS distinct_values FROM "Ideas";
