@@ -58,7 +58,7 @@ export default function KeyManagement() {
                 {k.algorithm} · version {k.version} · created {new Date(k.createdAt).toLocaleDateString()}
               </div>
             </div>
-            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+            <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full ${
               k.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
               {k.status}
             </span>

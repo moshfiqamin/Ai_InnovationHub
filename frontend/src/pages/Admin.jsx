@@ -48,6 +48,7 @@ export default function Admin() {
 
   async function load() {
     if (!canEnter) return
+    setError('')
     try {
       // A Moderator is not permitted to read stats or the user list,
       // so only an Admin requests them.
@@ -109,7 +110,7 @@ export default function Admin() {
         {/* ================= OVERVIEW ================= */}
         {tab === 'Overview' && stats && (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
               {[
                 { label: 'Users', value: stats.totalUsers, icon: '👥' },
                 { label: 'Ideas', value: stats.totalIdeas, icon: '💡' },
@@ -122,7 +123,7 @@ export default function Admin() {
                 <div key={s.label} className="card">
                   <div className="flex items-start justify-between">
                     <div>
-                      <div className="text-[11px] uppercase tracking-widest text-slate-500 mb-2 font-semibold">{s.label}</div>
+                      <div className="text-xs uppercase tracking-widest text-slate-500 mb-2 font-semibold">{s.label}</div>
                       <div className="stat-number text-3xl text-slate-900">{s.value}</div>
                     </div>
                     <span className="text-xl" aria-hidden="true">{s.icon}</span>
@@ -131,7 +132,7 @@ export default function Admin() {
               ))}
             </div>
 
-            <div className="grid md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="card">
                 <h3 className="font-bold text-slate-900 mb-4">Users by role</h3>
                 <Doughnut
@@ -216,19 +217,19 @@ export default function Admin() {
                 {reports.map(r => (
                   <li key={r.id} className="card">
                     <div className="flex flex-wrap items-start gap-3 mb-3">
-                      <span className="text-[10px] font-bold uppercase bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                      <span className="text-xs font-bold uppercase bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
                         {r.targetType}
                       </span>
                       {/* AI verdict shown alongside the human report */}
                       {r.aiVerdict && (
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                        <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full ${
                           r.aiVerdict === 'Unsafe' ? 'bg-red-100 text-red-700'
                           : r.aiVerdict === 'Review' ? 'bg-amber-100 text-amber-700'
                           : 'bg-emerald-100 text-emerald-700'}`}>
                           AI: {r.aiVerdict}
                         </span>
                       )}
-                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ml-auto ${
+                      <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full ml-auto ${
                         r.status === 'Pending' ? 'bg-amber-100 text-amber-700'
                         : r.status === 'ActionTaken' ? 'bg-red-100 text-red-700'
                         : 'bg-slate-100 text-slate-600'}`}>

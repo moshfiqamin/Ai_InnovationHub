@@ -11,6 +11,7 @@
 
 @layer base {
   html { scroll-behavior: smooth; }
+  html, body { overflow-x: hidden; overflow-x: clip; }
   body { @apply font-sans text-slate-700 antialiased; }
 
   /* Respect users who ask the OS to reduce motion (NFR12 Accessibility) */

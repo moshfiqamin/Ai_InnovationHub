@@ -86,7 +86,7 @@ export default function Register() {
   const activeRole = SELECTABLE_ROLES.find((r) => r.value === form.role)
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[1.05fr_1fr]">
+    <div className="min-h-screen lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
 
       {/* ==================================================== */}
       {/* LEFT PANEL — brand story (hidden on small screens)   */}
@@ -111,7 +111,7 @@ export default function Register() {
 
           {/* Live preview of the currently selected role */}
           <div className="glass !bg-white/10 !border-white/15 rounded-2xl p-5">
-            <div className="text-[11px] uppercase tracking-widest text-slate-400 mb-3">You are joining as</div>
+            <div className="text-xs uppercase tracking-widest text-slate-400 mb-3">You are joining as</div>
             <div className="flex items-start gap-4">
               <span className="text-3xl">{activeRole?.icon}</span>
               <div>
@@ -198,9 +198,9 @@ export default function Register() {
                       <span className={`block text-sm font-bold ${selected ? 'text-brand-700' : 'text-slate-800'}`}>
                         {r.label}
                       </span>
-                      <span className="block text-[11px] text-slate-500 leading-snug mt-0.5">{r.tagline}</span>
+                      <span className="block text-xs text-slate-500 leading-snug mt-0.5">{r.tagline}</span>
                       {selected && (
-                        <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-brand-600 text-white grid place-items-center text-[10px]">✓</span>
+                        <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-brand-600 text-white grid place-items-center text-xs">✓</span>
                       )}
                     </button>
                   )

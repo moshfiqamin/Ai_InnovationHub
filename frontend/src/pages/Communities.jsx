@@ -70,7 +70,7 @@ export function Communities() {
               <input id="cname" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="input-field" placeholder="e.g. Climate Innovators" />
             </div>
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="ccat" className="label-text">Category</label>
                 <input id="ccat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -99,12 +99,12 @@ export function Communities() {
         </div>
 
         {loading ? (
-          <Skeleton count={4} height="h-36" cols="grid gap-4 sm:grid-cols-2" />
+          <Skeleton count={4} height="h-36" cols="grid grid-cols-1 gap-4 sm:grid-cols-2" />
         ) : items.length === 0 ? (
           <EmptyState icon="💬" title="No communities yet"
               message="Create the first one." />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {items.map(c => (
               <div key={c.id} className="card card-hover">
                 <div className="flex items-start justify-between gap-3 mb-2">
@@ -112,7 +112,7 @@ export function Communities() {
                     {c.name}
                   </Link>
                   {c.category && (
-                    <span className="text-[11px] font-semibold text-brand-700 bg-brand-50 border border-brand-100 px-2 py-0.5 rounded-full shrink-0">
+                    <span className="text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-100 px-2 py-0.5 rounded-full shrink-0">
                       {c.category}
                     </span>
                   )}
@@ -260,7 +260,7 @@ export function CommunityDetail() {
             {posts.map(p => (
               <article key={p.id} className={`card ${p.isFlagged ? 'border-amber-300 bg-amber-50/30' : ''}`}>
                 {p.isFlagged && (
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-amber-700 mb-2">
+                  <div className="text-xs font-bold uppercase tracking-wide text-amber-700 mb-2">
                     ⚠ Flagged by AI moderation — awaiting review
                   </div>
                 )}

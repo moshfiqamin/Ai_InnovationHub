@@ -134,7 +134,7 @@ export default function Network({ initialTab = 'Mentors' }) {
               <EmptyState icon="🎓" title="No mentors yet"
               message="Accounts with the Mentor role appear here." />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {mentors.map(m => (
                   <div key={m.userId} className="card card-hover">
                     <div className="flex items-start gap-3 mb-3">
@@ -146,7 +146,7 @@ export default function Network({ initialTab = 'Mentors' }) {
                         <div className="text-xs text-slate-500">{m.headline || 'Mentor'}</div>
                       </div>
                       {m.isAvailable && (
-                        <span className="ml-auto text-[10px] font-bold uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        <span className="ml-auto text-xs font-bold uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                           Available
                         </span>
                       )}
@@ -175,7 +175,7 @@ export default function Network({ initialTab = 'Mentors' }) {
               <p className="text-xs text-slate-500">
                 Pitch one of your projects. Every investor on the platform is notified.
               </p>
-              <div className="grid sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <select value={pitch.projectId} onChange={e => setPitch({ ...pitch, projectId: e.target.value })}
                   aria-label="Project" className="input-field">
                   <option value="">Choose a project…</option>
@@ -196,7 +196,7 @@ export default function Network({ initialTab = 'Mentors' }) {
               <EmptyState icon="💰" title="No investors yet"
               message="Accounts with the Investor role appear here." />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {investors.map(i => (
                   <div key={i.userId} className="card card-hover">
                     <Link to={`/profile/${i.userId}`} className="font-bold text-slate-900 hover:text-brand-600">
@@ -226,7 +226,7 @@ export default function Network({ initialTab = 'Mentors' }) {
                 {engagements.map(e => (
                   <li key={e.id} className="py-4 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-start gap-3">
-                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${
+                      <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${
                         e.direction === 'Incoming' ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-600'}`}>
                         {e.direction}
                       </span>

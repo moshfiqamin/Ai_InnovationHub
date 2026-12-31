@@ -71,7 +71,7 @@ export function Challenges() {
               aria-label="Challenge title" className="input-field" placeholder="Challenge title" />
             <textarea rows={3} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })}
               aria-label="Description" className="input-field resize-y" placeholder="What are you asking people to solve?" />
-            <div className="grid sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <input value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
                 aria-label="Category" className="input-field" placeholder="Category" />
               <input value={form.prize} onChange={e => setForm({ ...form, prize: e.target.value })}
@@ -88,12 +88,12 @@ export function Challenges() {
           <EmptyState icon="🏆" title="No challenges yet"
               message="Check back soon." />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {items.map(c => (
               <Link key={c.id} to={`/challenges/${c.id}`} className="card card-hover block">
                 <div className="flex items-start justify-between gap-3 mb-2">
                   <h3 className="font-bold text-slate-900 leading-snug">{c.title}</h3>
-                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${
+                  <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${
                     c.status === 'Open' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
                     {c.status}
                   </span>

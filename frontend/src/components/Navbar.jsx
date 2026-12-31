@@ -75,10 +75,10 @@ export default function Navbar({ showLinks = false }) {
 
   return (
     <header className="sticky top-0 z-50 bg-white border-b border-slate-200/80">
-      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
 
         <Link to="/" aria-label="AI Innovation Hub home" className="shrink-0">
-          <Logo />
+          <Logo className="!text-base sm:!text-lg" />
         </Link>
 
         {/* ---- LANDING PAGE SECTION LINKS (visitors) ---- */}
@@ -94,10 +94,10 @@ export default function Navbar({ showLinks = false }) {
         )}
 
         {/* ---- MODULE LINKS (signed in) ---- */}
-        {/* Visible from the medium breakpoint up. Below that they move
+        {/* Visible from the large breakpoint up. Below that they move
             into the menu button, so they are never simply unreachable. */}
         {isAuthenticated && (
-          <nav className="hidden md:flex items-center gap-4 lg:gap-5 flex-1 justify-center"
+          <nav className="hidden lg:flex items-center gap-4 xl:gap-5 flex-1 justify-center"
                aria-label="Modules">
             {MODULE_LINKS.map(({ to, label }) => (
               <Link key={to} to={to}
@@ -121,28 +121,28 @@ export default function Navbar({ showLinks = false }) {
         )}
 
         {/* ---- RIGHT-HAND ACTIONS ---- */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center sm:gap-2 shrink-0">
           {isAuthenticated ? (
             <>
               {/* F6 smart search */}
               <Link to="/search" aria-label="Smart search"
-                className="w-9 h-9 grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100 transition">
+                className="w-11 h-11 grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100 transition">
                 <span aria-hidden="true">⌕</span>
               </Link>
 
               {/* F17 notification bell with unread badge */}
               <Link to="/notifications" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}
-                className="relative w-9 h-9 grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100 transition">
+                className="relative w-11 h-11 grid place-items-center rounded-lg text-slate-500 hover:bg-slate-100 transition">
                 <span aria-hidden="true">🔔</span>
                 {unread > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold grid place-items-center">
+                  <span className="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-xs font-bold grid place-items-center">
                     {unread > 9 ? '9+' : unread}
                   </span>
                 )}
               </Link>
 
               {/* Identity — the role is shown so the current account is never in doubt */}
-              <Link to="/profile" className="hidden lg:flex items-center gap-2.5 px-1 group">
+              <Link to="/profile" className="hidden xl:flex items-center gap-2.5 px-1 group">
                 <span className="w-8 h-8 shrink-0 rounded-full bg-brand-600 text-white grid place-items-center text-xs font-bold">
                   {user?.fullName?.split(' ').map((p) => p[0]).slice(0, 2).join('')}
                 </span>
@@ -150,36 +150,36 @@ export default function Navbar({ showLinks = false }) {
                   <span className="block text-xs font-bold text-slate-800 group-hover:text-brand-600">
                     {user?.fullName}
                   </span>
-                  <span className="block text-[11px] text-brand-600 font-medium">{user?.role}</span>
+                  <span className="block text-xs text-brand-600 font-medium">{user?.role}</span>
                 </span>
               </Link>
 
-              <Link to="/dashboard" className="btn-primary !px-4 !py-2.5 text-sm whitespace-nowrap">
+              <Link to="/dashboard" className="btn-primary !hidden sm:!inline-flex min-h-[44px] !px-4 !py-2.5 text-sm whitespace-nowrap">
                 Dashboard
               </Link>
 
               <button onClick={handleLogout}
-                className="hidden sm:block text-sm font-medium text-slate-600 hover:text-slate-900 px-2 py-2">
+                className="hidden sm:block min-h-[44px] text-sm font-medium text-slate-600 hover:text-slate-900 px-2 py-2">
                 Logout
               </button>
             </>
           ) : (
             <>
-              <Link to="/login" className="text-[15px] font-medium text-slate-600 hover:text-brand-600 px-3 py-2">
+              <Link to="/login" className="text-[15px] font-medium text-slate-600 hover:text-brand-600 px-2 sm:px-3 py-3">
                 Login
               </Link>
-              <Link to="/register" className="btn-primary !px-5 !py-2.5 text-sm">Get Started</Link>
+              <Link to="/register" className="btn-primary min-h-[44px] !px-3 sm:!px-5 !py-2.5 text-sm whitespace-nowrap">Get Started</Link>
             </>
           )}
 
           {/* ---- MENU BUTTON ---- */}
-          {/* Shown to signed-in users below md, and to visitors on the
-              landing page below lg — exactly when links are hidden. */}
+          {/* Shown below lg to signed-in users, and to visitors on the
+              landing page — exactly when links are hidden. */}
           <button onClick={() => setMenuOpen(!menuOpen)}
             aria-expanded={menuOpen}
             aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className={`w-9 h-9 grid place-items-center rounded-lg hover:bg-slate-100 transition ${
-              isAuthenticated ? 'md:hidden' : showLinks ? 'lg:hidden' : 'hidden'
+            className={`w-11 h-11 grid place-items-center rounded-lg hover:bg-slate-100 transition ${
+              isAuthenticated || showLinks ? 'lg:hidden' : 'hidden'
             }`}>
             <span className="text-xl leading-none" aria-hidden="true">{menuOpen ? '✕' : '☰'}</span>
           </button>
@@ -188,12 +188,10 @@ export default function Navbar({ showLinks = false }) {
 
       {/* ---- DROPDOWN ---- */}
       {menuOpen && (
-        <nav className={`border-t border-slate-200 bg-white px-6 py-3 ${
-              isAuthenticated ? 'md:hidden' : 'lg:hidden'}`}
-             aria-label="Navigation">
+        <nav className="lg:hidden border-t border-slate-200 bg-white px-6 py-3" aria-label="Navigation">
           {isAuthenticated ? (
             <>
-              {MODULE_LINKS.map(({ to, label }) => (
+              {[{ to: '/dashboard', label: 'Dashboard' }, ...MODULE_LINKS].map(({ to, label }) => (
                 <Link key={to} to={to}
                   className={`block py-2.5 font-medium border-b border-slate-100 last:border-0 ${
                     isCurrent(to) ? 'text-brand-700' : 'text-slate-700 hover:text-brand-600'}`}>

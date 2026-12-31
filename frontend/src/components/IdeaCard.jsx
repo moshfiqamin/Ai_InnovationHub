@@ -69,7 +69,7 @@ export default function IdeaCard({ idea, onChange }) {
         <Avatar name={idea.authorName} size="sm" />
         <div className="leading-tight">
           <div className="text-sm font-semibold text-slate-800">{idea.authorName}</div>
-          <div className="text-[11px] text-slate-500">{idea.authorRole} · {idea.timeAgo}</div>
+          <div className="text-xs text-slate-500">{idea.authorRole} · {idea.timeAgo}</div>
         </div>
       </div>
 
@@ -80,12 +80,12 @@ export default function IdeaCard({ idea, onChange }) {
       {/* ---- CATEGORY + TAGS ---- */}
       <div className="flex flex-wrap items-center gap-1.5 mb-4">
         {idea.category && (
-          <span className="text-[11px] font-semibold text-brand-700 bg-brand-50 border border-brand-100 px-2 py-0.5 rounded-full">
+          <span className="text-xs font-semibold text-brand-700 bg-brand-50 border border-brand-100 px-2 py-0.5 rounded-full">
             {idea.category}
           </span>
         )}
         {idea.tags?.slice(0, 3).map(t => (
-          <span key={t} className="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">#{t}</span>
+          <span key={t} className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">#{t}</span>
         ))}
       </div>
 

@@ -92,7 +92,7 @@ export default function Landing() {
         {/* --- CONTENT (left aligned) --- */}
         <div className="relative w-full max-w-7xl mx-auto px-6 py-24">
           <div className="max-w-2xl">
-            <p className="text-[11px] sm:text-xs font-semibold tracking-[0.2em] uppercase text-white/85 mb-6 animate-fade-up">
+            <p className="text-xs sm:text-xs font-semibold tracking-[0.2em] uppercase text-white/85 mb-6 animate-fade-up">
               Collaborative Social Platform for Innovation
             </p>
 
@@ -126,7 +126,7 @@ export default function Landing() {
           <p className="text-slate-500 text-lg">From first spark to funded project.</p>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {PLATFORM_FEATURES.map((f) => (
             <article key={f.title} className="card card-hover group">
               <div className="w-12 h-12 rounded-xl bg-brand-50 border border-brand-100 grid place-items-center text-2xl mb-4 group-hover:scale-110 transition-transform duration-300">
@@ -152,7 +152,7 @@ export default function Landing() {
             </p>
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {AI_CAPABILITIES.map((c, i) => (
               <article key={c.title}
                 className="rounded-xl bg-white/5 border border-white/10 p-6 hover:bg-white/10 hover:border-brand-500/40 transition-all duration-300">
@@ -174,7 +174,7 @@ export default function Landing() {
           <h2 className="text-4xl font-extrabold text-slate-900">From idea to impact</h2>
         </div>
 
-        <div className="grid gap-8 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
           {STEPS.map((s, i) => (
             <div key={s.n} className="relative">
               {i < STEPS.length - 1 && (
@@ -204,7 +204,7 @@ export default function Landing() {
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-10">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-10">
             {SELECTABLE_ROLES.map((r) => (
               <article key={r.value} className="card card-hover flex gap-4">
                 <span className="text-3xl shrink-0" aria-hidden="true">{r.icon}</span>
@@ -221,7 +221,7 @@ export default function Landing() {
             <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-4">
               Granted by an administrator
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {ASSIGNED_ROLES.map((r) => (
                 <div key={r.value} className="flex gap-3">
                   <span className="text-xl shrink-0" aria-hidden="true">{r.icon}</span>

@@ -86,7 +86,7 @@ export default function Profile() {
             {/* ---- Reputation + level (F16) ---- */}
             <div className="text-center">
               <div className="stat-number text-3xl text-brand-700">{p.reputationPoints}</div>
-              <div className="text-[11px] uppercase tracking-widest text-slate-500">Reputation</div>
+              <div className="text-xs uppercase tracking-widest text-slate-500">Reputation</div>
               <div className="text-xs font-bold text-amber-600 mt-1">{p.level}</div>
             </div>
           </div>
@@ -99,7 +99,7 @@ export default function Profile() {
             <span><strong className="stat-number">{p.commentCount}</strong> <span className="text-slate-500">comments</span></span>
             <span><strong className="stat-number">{earned.length}</strong> <span className="text-slate-500">badges</span></span>
             {p.isMe && (
-              <button onClick={() => setEditing(!editing)} className="ml-auto btn-ghost !py-2 !px-4 text-sm">
+              <button onClick={() => setEditing(!editing)} className="ml-auto btn-ghost min-h-[44px] !py-2 !px-4 text-sm">
                 {editing ? 'Cancel' : 'Edit profile'}
               </button>
             )}
@@ -110,7 +110,7 @@ export default function Profile() {
         {editing && p.isMe && (
           <form onSubmit={save} className="card mb-6 space-y-4 animate-fade-up">
             <h2 className="font-bold text-slate-900">Edit profile</h2>
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="fn" className="label-text">Full name</label>
                 <input id="fn" value={form.fullName} onChange={e => setForm({ ...form, fullName: e.target.value })} className="input-field" />
@@ -126,7 +126,7 @@ export default function Profile() {
               <textarea id="bio" rows={3} value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })}
                 className="input-field resize-y" placeholder="Tell people what you work on." />
             </div>
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="loc" className="label-text">Location</label>
                 <input id="loc" value={form.location} onChange={e => setForm({ ...form, location: e.target.value })} className="input-field" />
@@ -156,7 +156,7 @@ export default function Profile() {
 
             {/* Role-specific fields */}
             {p.role === 'Mentor' && (
-              <div className="grid sm:grid-cols-2 gap-4 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
                 <div>
                   <label htmlFor="exp" className="label-text">Expertise</label>
                   <input id="exp" value={form.expertise} onChange={e => setForm({ ...form, expertise: e.target.value })}
@@ -200,7 +200,7 @@ export default function Profile() {
         <section className="card mb-6">
           <h2 className="font-bold text-slate-900 mb-1">Achievements</h2>
           <p className="text-xs text-slate-500 mb-5">{earned.length} of {p.badges.length} badges earned.</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {p.badges.map(b => (
               <div key={b.code}
                 className={`rounded-xl border p-4 transition ${
@@ -217,10 +217,10 @@ export default function Profile() {
                           <div className="h-full bg-brand-500 rounded-full"
                                style={{ width: `${Math.min(100, (b.progress / b.threshold) * 100)}%` }} />
                         </div>
-                        <div className="text-[10px] text-slate-400 mt-1">{b.progress} / {b.threshold}</div>
+                        <div className="text-xs text-slate-400 mt-1">{b.progress} / {b.threshold}</div>
                       </>
                     )}
-                    {b.earned && <span className="text-[10px] font-bold uppercase text-brand-700">Earned</span>}
+                    {b.earned && <span className="text-xs font-bold uppercase text-brand-700">Earned</span>}
                   </div>
                 </div>
               </div>
@@ -229,7 +229,7 @@ export default function Profile() {
         </section>
 
         {/* ================= PORTFOLIO + ACTIVITY ================= */}
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <section className="card">
             <h2 className="font-bold text-slate-900 mb-4">Portfolio</h2>
             {p.recentIdeas.length === 0 ? (

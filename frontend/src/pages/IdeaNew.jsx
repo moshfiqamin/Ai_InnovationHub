@@ -131,7 +131,7 @@ export default function IdeaNew() {
             <div className="text-xs text-slate-400 mt-1">{form.solution.length} characters</div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
               <label htmlFor="category" className="label-text">Category</label>
               <select id="category" name="category" value={form.category} onChange={handleChange}

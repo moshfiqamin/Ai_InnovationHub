@@ -89,7 +89,7 @@ export default function Dashboard() {
         {/* ================================================== */}
         {/* SECTION 1 — QUICK STATISTICS (F19)                 */}
         {/* ================================================== */}
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
           {[
             { label: 'Ideas Submitted', value: summary?.stats?.ideasSubmitted,     icon: '💡', from: 'from-amber-400',   to: 'to-orange-500' },
             { label: 'Active Projects', value: summary?.stats?.activeProjects,     icon: '🚀', from: 'from-brand-400',   to: 'to-brand-600' },
@@ -104,7 +104,7 @@ export default function Dashboard() {
                 className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${s.from} ${s.to}`} />
               <div className="flex items-start justify-between">
                 <div>
-                  <div className="text-[11px] uppercase tracking-widest text-slate-500 mb-2 font-semibold">
+                  <div className="text-xs uppercase tracking-widest text-slate-500 mb-2 font-semibold">
                     {s.label}
                   </div>
                   {/* '—' placeholder while the request is still in flight */}
@@ -118,7 +118,7 @@ export default function Dashboard() {
           ))}
         </section>
 
-        <div className="grid lg:grid-cols-3 gap-6 mb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
 
           {/* ============================================== */}
           {/* SECTION 2 — ENGAGEMENT CHART (F19)             */}
@@ -192,7 +192,7 @@ export default function Dashboard() {
             {/* Shows whether the text came from Gemini or the offline fallback */}
             {recs?.source && (
               // Green when the live model answered, amber when we fell back.
-              <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full border ${
+              <span className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded-full border ${
                 recs.source === 'gemini'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                   : 'bg-amber-50 border-amber-200 text-amber-700'
@@ -237,7 +237,7 @@ export default function Dashboard() {
           )}
         </section>
 
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
           {/* ============================================== */}
           {/* SECTION 5 — TRENDING IDEAS                     */}
@@ -250,7 +250,7 @@ export default function Dashboard() {
                   <li key={idea.id}
                     className="flex items-start gap-3 pb-3 border-b border-slate-100 last:border-0 last:pb-0 group">
                     {/* Top three get a coloured rank chip, the rest stay neutral */}
-                    <span className={`stat-number w-6 h-6 shrink-0 rounded-lg grid place-items-center text-[11px] ${
+                    <span className={`stat-number w-6 h-6 shrink-0 rounded-lg grid place-items-center text-xs ${
                       i === 0 ? 'bg-amber-100 text-amber-700'
                       : i === 1 ? 'bg-slate-200 text-slate-600'
                       : i === 2 ? 'bg-orange-100 text-orange-700'
@@ -300,7 +300,7 @@ export default function Dashboard() {
         {/* ================================================== */}
         <section className="mt-8">
           <h2 className="font-bold text-slate-900 mb-4">Quick actions</h2>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {[
               { label: 'Submit an idea',  desc: 'Share a problem worth solving', to: '/ideas/new', ready: true },
               { label: 'Browse the feed', desc: 'See what others are building', to: '/feed',      ready: true },

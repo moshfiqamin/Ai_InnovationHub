@@ -42,7 +42,7 @@ export default function Analytics() {
     <PageShell title="Analytics" subtitle="Platform activity and your own performance.">
         {/* ---- PLATFORM TOTALS ---- */}
         <h2 className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Platform</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
           {[
             { label: 'Published ideas', value: data.totalIdeas, icon: '💡' },
             { label: 'Projects',        value: data.totalProjects, icon: '🚀' },
@@ -52,7 +52,7 @@ export default function Analytics() {
             <div key={s.label} className="card">
               <div className="flex items-start justify-between">
                 <div>
-                  <div className="text-[11px] uppercase tracking-widest text-slate-500 mb-2 font-semibold">{s.label}</div>
+                  <div className="text-xs uppercase tracking-widest text-slate-500 mb-2 font-semibold">{s.label}</div>
                   <div className="stat-number text-4xl text-slate-900">{s.value}</div>
                 </div>
                 <span className="text-2xl" aria-hidden="true">{s.icon}</span>
@@ -63,7 +63,7 @@ export default function Analytics() {
 
         {/* ---- MY PERFORMANCE ---- */}
         <h2 className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Your performance</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-8">
           {[
             { label: 'Your ideas',      value: data.myIdeas },
             { label: 'Upvotes received',value: data.myUpvotesReceived },
@@ -71,13 +71,13 @@ export default function Analytics() {
             { label: 'Reputation',      value: data.myReputation },
           ].map(s => (
             <div key={s.label} className="card">
-              <div className="text-[11px] uppercase tracking-widest text-slate-500 mb-2 font-semibold">{s.label}</div>
+              <div className="text-xs uppercase tracking-widest text-slate-500 mb-2 font-semibold">{s.label}</div>
               <div className="stat-number text-3xl text-brand-700">{s.value}</div>
             </div>
           ))}
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-6 mb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           {/* ---- Ideas over time ---- */}
           <div className="lg:col-span-2 card">
             <h3 className="font-bold text-slate-900 mb-1">Ideas published</h3>
@@ -120,7 +120,7 @@ export default function Analytics() {
           </div>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* ---- Engagement mix ---- */}
           <div className="card">
             <h3 className="font-bold text-slate-900 mb-1">Engagement by type</h3>
@@ -151,7 +151,7 @@ export default function Analytics() {
               <ul className="space-y-3">
                 {data.topIdeas.map((i, idx) => (
                   <li key={i.id} className="flex items-start gap-3">
-                    <span className={`stat-number w-6 h-6 shrink-0 rounded-lg grid place-items-center text-[11px] ${
+                    <span className={`stat-number w-6 h-6 shrink-0 rounded-lg grid place-items-center text-xs ${
                       idx === 0 ? 'bg-amber-100 text-amber-700'
                       : idx === 1 ? 'bg-slate-200 text-slate-600'
                       : idx === 2 ? 'bg-orange-100 text-orange-700'

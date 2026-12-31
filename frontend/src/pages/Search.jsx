@@ -69,7 +69,7 @@ export default function Search() {
                 {data.results.length} result{data.results.length === 1 ? '' : 's'} for "{data.query}"
               </p>
               {/* Tells the user (and the examiner) which path answered */}
-              <span className={`text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full border ${
+              <span className={`text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded-full border ${
                 data.mode === 'semantic'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                   : 'bg-slate-100 border-slate-200 text-slate-600'}`}>
@@ -93,11 +93,11 @@ export default function Search() {
                           <div className="text-sm font-semibold text-slate-900 truncate">{r.title}</div>
                           <div className="text-xs text-slate-500">{r.subtitle}</div>
                         </div>
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${style.tone}`}>
+                        <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${style.tone}`}>
                           {r.type}
                         </span>
                         {data.mode === 'semantic' && r.type === 'Idea' && (
-                          <span className="stat-number text-[11px] text-slate-400 shrink-0">
+                          <span className="stat-number text-xs text-slate-400 shrink-0">
                             {Math.round(r.score * 100)}%
                           </span>
                         )}

@@ -155,7 +155,7 @@ export default function IdeaDetail() {
           <div className="flex items-start justify-between gap-4 mb-3">
             <div>
               {!idea.isPublished && (
-                <span className="inline-block text-[11px] font-bold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full mb-2">
+                <span className="inline-block text-xs font-bold uppercase tracking-wide text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full mb-2">
                   Draft — only you can see this
                 </span>
               )}
@@ -168,7 +168,7 @@ export default function IdeaDetail() {
 
           <div className="flex flex-wrap gap-1.5 mb-4">
             {idea.tags?.map(t => (
-              <span key={t} className="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">#{t}</span>
+              <span key={t} className="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">#{t}</span>
             ))}
           </div>
 
@@ -205,7 +205,7 @@ export default function IdeaDetail() {
         </div>
 
         {/* ================= PROBLEM + SOLUTION ================= */}
-        <div className="grid md:grid-cols-2 gap-4 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
           <section className="card">
             <h2 className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">The problem</h2>
             <p className="text-slate-700 leading-relaxed whitespace-pre-line">{idea.problem}</p>
@@ -265,7 +265,7 @@ export default function IdeaDetail() {
           {swot && (
             <div className="mt-5 pt-5 border-t border-slate-100">
               <h3 className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">SWOT analysis</h3>
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* NOTE: full class strings, not `bg-${tone}-50`. Tailwind scans
                     source text at build time and cannot see interpolated names,
                     so dynamically built classes are never generated. */}
@@ -303,7 +303,7 @@ export default function IdeaDetail() {
                 <div className="text-xs font-bold uppercase text-brand-700 mb-1.5">Value proposition</div>
                 <p className="text-sm text-slate-700 leading-relaxed">{bizModel.valueProposition}</p>
               </div>
-              <div className="grid sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Static class strings — Tailwind cannot see interpolated names */}
                 {[
                   { label: 'Customer segments', items: bizModel.customerSegments },

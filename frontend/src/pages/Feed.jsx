@@ -128,7 +128,7 @@ export default function Feed() {
         <Banner>{error}</Banner>
 
         {loading ? (
-          <Skeleton count={4} height="h-48" cols="grid gap-4 sm:grid-cols-2" />
+          <Skeleton count={4} height="h-48" cols="grid grid-cols-1 gap-4 sm:grid-cols-2" />
         ) : ideas.length === 0 ? (
           <EmptyState
             icon={showSaved ? '★' : '💡'}
@@ -144,7 +144,7 @@ export default function Feed() {
               {ideas.length} idea{ideas.length === 1 ? '' : 's'}
               {showSaved ? ' saved' : category !== 'All' ? ` in ${category}` : ''}
             </p>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {ideas.map(i => <IdeaCard key={i.id} idea={i} onChange={load} />)}
             </div>
           </>

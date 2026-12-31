@@ -238,7 +238,7 @@ export default function ProjectWorkspace() {
             )}
 
             {/* Three-column board */}
-            <div className="grid md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {COLUMNS.map(col => {
                 const items = ws.tasks.filter(t => t.status === col.key)
                 return (
@@ -256,15 +256,15 @@ export default function ProjectWorkspace() {
                           <li key={t.id} className="rounded-xl border border-slate-200 p-3 hover:border-brand-300 transition">
                             <div className="text-sm font-semibold text-slate-900 mb-1.5">{t.title}</div>
                             <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                              <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
+                              <span className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded ${
                                 t.priority === 'High' ? 'bg-red-100 text-red-700'
                                 : t.priority === 'Low' ? 'bg-slate-100 text-slate-500'
                                 : 'bg-amber-100 text-amber-700'}`}>{t.priority}</span>
                               {t.assigneeName && (
-                                <span className="text-[11px] text-slate-500">👤 {t.assigneeName}</span>
+                                <span className="text-xs text-slate-500">👤 {t.assigneeName}</span>
                               )}
                               {t.dueDate && (
-                                <span className={`text-[11px] ${t.isOverdue ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>
+                                <span className={`text-xs ${t.isOverdue ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>
                                   {t.isOverdue ? '⚠ overdue' : '📅'} {new Date(t.dueDate).toLocaleDateString()}
                                 </span>
                               )}
@@ -274,13 +274,13 @@ export default function ProjectWorkspace() {
                               <div className="flex gap-1 flex-wrap">
                                 {COLUMNS.filter(c => c.key !== t.status).map(c => (
                                   <button key={c.key} onClick={() => moveTask(t.id, c.key)}
-                                    className="text-[11px] font-medium text-brand-600 hover:bg-brand-50 px-2 py-1 rounded transition">
+                                    className="text-xs font-medium text-brand-600 hover:bg-brand-50 px-2 py-1 rounded transition">
                                     → {c.label}
                                   </button>
                                 ))}
                                 {ws.canManage && (
                                   <button onClick={() => deleteTask(t.id)}
-                                    className="text-[11px] font-medium text-red-500 hover:bg-red-50 px-2 py-1 rounded ml-auto transition">
+                                    className="text-xs font-medium text-red-500 hover:bg-red-50 px-2 py-1 rounded ml-auto transition">
                                     Delete
                                   </button>
                                 )}
@@ -330,7 +330,7 @@ export default function ProjectWorkspace() {
                     </div>
 
                     {m.status === 'Invited' && (
-                      <span className="text-[10px] font-bold uppercase text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                      <span className="text-xs font-bold uppercase text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                         Pending
                       </span>
                     )}

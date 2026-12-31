@@ -87,13 +87,13 @@ export default function Projects() {
 
         {/* ---- PROJECT LIST ---- */}
         {loading ? (
-          <Skeleton count={4} height="h-40" cols="grid gap-4 sm:grid-cols-2" />
+          <Skeleton count={4} height="h-40" cols="grid grid-cols-1 gap-4 sm:grid-cols-2" />
         ) : projects.length === 0 ? (
           <EmptyState icon="🚀" title="No projects yet"
               message={'Create one here, or open one of your ideas and choose \"Start a project\".'}
               action={<Link to="/feed" className="btn-ghost">Browse ideas</Link>} />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {projects.map(p => {
               const pending = p.myRole === 'Invited'
               const pct = p.taskCount ? Math.round((p.completedTaskCount / p.taskCount) * 100) : 0
@@ -101,7 +101,7 @@ export default function Projects() {
                 <div key={p.id} className={`card ${pending ? 'border-amber-300 bg-amber-50/40' : 'card-hover'}`}>
                   <div className="flex items-start justify-between gap-3 mb-2">
                     <h3 className="font-bold text-slate-900 leading-snug">{p.title}</h3>
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-brand-700 bg-brand-50 border border-brand-100 px-2 py-0.5 rounded-full shrink-0">
+                    <span className="text-xs font-bold uppercase tracking-wide text-brand-700 bg-brand-50 border border-brand-100 px-2 py-0.5 rounded-full shrink-0">
                       {p.myRole}
                     </span>
                   </div>
