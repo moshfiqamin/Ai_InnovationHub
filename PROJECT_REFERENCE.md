@@ -73,7 +73,7 @@ All entries verified free. ✅ = installed · ⬜ = to install
 | **Architecture** | MVC pattern | — | — |
 | **Database** | PostgreSQL 16.14 | Free (open source) | ✅ running on `:5432` |
 | **ORM** | EF Core 10 + Npgsql 10.0.3 | Free (MIT) | ✅ installed, migration applied |
-| **Auth** | PBKDF2 password + authenticator code (2FA) + JWT — see SECURITY.md | Free | ✅ working |
+| **Auth** | PBKDF2 password + authenticator code (2FA) + server-side sessions — see SECURITY.md | Free | ✅ working |
 | **Real-time** | SignalR | Free (in ASP.NET Core) | ⬜ Sprint 2 (M12) |
 | **AI — text** | Gemini `gemini-3.6-flash` | Free (rate-limited) | ✅ **key verified working** |
 | **AI — embeddings** | Gemini `gemini-embedding-001` @ 1536 dims | Free | ✅ **verified working** |
@@ -320,7 +320,7 @@ Then open **http://localhost:5173**.
 | Login (M1) | http://localhost:5173/login | Signs in, redirects to dashboard |
 | Route guard (M1) | http://localhost:5173/dashboard while logged out | Redirects to `/login` |
 | Dashboard (M3) | http://localhost:5173/dashboard | Stats, 2 charts, AI recs, trending, activity |
-| Database | `psql -d ai_innovationhub -c '\dt'` | Users, Ideas, ActivityLogs tables |
+| Database | `psql -d ideavault -c '\dt'` | Users, Ideas, ActivityLogs tables |
 
 ### Common issues
 | Symptom | Cause | Fix |
@@ -368,7 +368,7 @@ The frontend **does** hot-reload — Vite applies edits instantly.
 Covers: validation rules and their messages, duplicate-email rejection, all 6
 self-service roles, all 4 privileged-role escalation attempts, login success and
 both failure paths (identical messages, so no user enumeration), password hashing
-and per-user salts, JWT protection on every guarded route, tampered-token
+and per-user salts, session protection on every guarded route, tampered-token
 rejection, the full F19 summary payload shape, and a live F18 Gemini call.
 
 The script creates temporary accounts and deletes them on exit. It exits `0` on
@@ -385,7 +385,7 @@ were verified programmatically; the rest need your eyes.
 | A2 | Backend starts | Terminal 1 | `Now listening on: http://localhost:5099` |
 | A3 | Frontend starts | Terminal 2 | `Local: http://localhost:5173/` |
 | A4 | API health | open `localhost:5099/api/health` | JSON `"status":"ok"` |
-| A5 | Tables exist | `psql -d ai_innovationhub -c '\dt'` | Users, Ideas, ActivityLogs |
+| A5 | Tables exist | `psql -d ideavault -c '\dt'` | Users, Ideas, ActivityLogs |
 
 ### B. M2 — Landing (design match)
 | # | Check | Pass when |

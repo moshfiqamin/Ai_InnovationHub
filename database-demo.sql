@@ -6,12 +6,12 @@
 -- HOW TO RUN IN VS CODE
 --   1. Open this file.
 --   2. Click "Connect" in the status bar (or Cmd+Shift+P ->
---      "PGSQL: Connect") and pick the ai_innovationhub connection.
+--      "PGSQL: Connect") and pick the ideavault connection.
 --   3. Put the cursor inside a query and press Cmd+Shift+E to run
 --      just that one. Results appear in a grid below.
 --
 -- HOW TO RUN IN A TERMINAL INSTEAD
---   psql -d ai_innovationhub -f database-demo.sql
+--   psql -d ideavault -f database-demo.sql
 -- ============================================================
 
 
@@ -25,7 +25,7 @@ SELECT current_database()  AS database,
 
 
 -- ============================================================
--- 2. TWENTY-SEVEN TABLES, WITH LIVE ROW COUNTS
+-- 2. THE TABLES, WITH LIVE ROW COUNTS
 --    One table per thing the application stores.
 -- ============================================================
 SELECT relname AS table_name, n_live_tup AS rows
@@ -36,7 +36,7 @@ ORDER BY n_live_tup DESC, relname;
 -- ============================================================
 -- 3. THE ACCOUNTS ARE RSA-ENCRYPTED
 --    Someone who steals this database sees only ciphertext:
---    enc$RSA$<key version>$<data>. The role stays readable because
+--    enc$RSA$<key version>$<data>$<tag>. The role stays readable because
 --    the server filters by it.
 -- ============================================================
 SELECT left("FullName", 28) || '...' AS full_name,

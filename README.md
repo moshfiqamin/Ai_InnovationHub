@@ -40,7 +40,7 @@ only call the API, and the API decides what it is permitted to have.
 | Frontend | React 18 + Vite 6 + Tailwind CSS 3 |
 | Database | PostgreSQL 16 |
 | ORM | Entity Framework Core 10 + Npgsql |
-| Authentication | Password (salted PBKDF2) + authenticator-app code, then a JWT |
+| Authentication | Password (salted PBKDF2) + authenticator-app code, then a server-side session |
 | Encryption | RSA-2048 and elliptic-curve ElGamal, written from scratch — see [SECURITY.md](SECURITY.md) |
 | Charts | Chart.js 4 |
 | AI — text | Google Gemini (`gemini-3.6-flash`) |
@@ -64,7 +64,7 @@ only call the API, and the API decides what it is permitted to have.
 
 ```bash
 brew services start postgresql@16
-createdb ai_innovationhub
+createdb ideavault
 ```
 
 ### 2. Configure secrets
@@ -74,9 +74,6 @@ be committed.**
 
 ```json
 {
-  "Jwt": {
-    "Secret": "replace-with-a-long-random-string-at-least-32-characters"
-  },
   "Gemini": {
     "ApiKey": "your-gemini-api-key"
   },
@@ -109,9 +106,10 @@ The database schema is created automatically on first run — EF Core applies al
 migrations at startup. The API listens on **http://localhost:5099**.
 
 The first run also creates the encryption keys and encrypts any existing rows.
+**This cannot be undone**, so back up an older database before connecting to it.
 
-> **Back up `backend/keys/master.key`.** It is gitignored on purpose. Without it, nobody can
-> decrypt the database. Teammates sharing one database need the same file.
+> **Back up all of `backend/keys/`.** It is gitignored on purpose. Without `master.key`, nobody
+> can decrypt the database. Teammates sharing one database need the same files.
 
 ### 4. Run the frontend
 
@@ -134,7 +132,7 @@ Open **http://localhost:5173**.
 ```
 
 Runs the API assertions covering every module: validation rules, authorisation
-boundaries, role escalation attempts, password hashing, JWT protection, and the AI
+boundaries, role escalation attempts, password hashing, encryption, tampering, sessions, and the AI
 endpoints. It creates temporary accounts and removes them on exit.
 
 Expected output: `Failed: 0`. AI checks show as warnings when no API key is configured.
@@ -259,14 +257,14 @@ implements, so any feature can be located with a single project-wide search.
 ## Inspecting the database
 
 ```bash
-psql -d ai_innovationhub -f database-demo.sql
+psql -d ideavault -f database-demo.sql
 ```
 
 Or browse it visually:
 
 ```bash
 brew install pgweb
-pgweb --url "postgresql://$(whoami)@localhost:5432/ai_innovationhub?sslmode=disable"
+pgweb --url "postgresql://$(whoami)@localhost:5432/ideavault?sslmode=disable"
 ```
 
 > Table names are case-sensitive because Entity Framework created them with capitals.
@@ -284,7 +282,8 @@ pgweb --url "postgresql://$(whoami)@localhost:5432/ai_innovationhub?sslmode=disa
 | Recommendations show `FALLBACK` | Neither AI provider responded | Expected degradation — check your keys |
 | `master key ... is missing` | `backend/keys/master.key` was deleted or not copied | Restore the original file |
 | Correct 2FA code rejected | Clock differs by over 30 seconds, or the code was already used | Enable automatic time on both devices; wait for the next code |
-| A role change appears to do nothing | Roles are carried inside the JWT | Log out and back in |
+| `This data failed its integrity check` | A row was changed outside the application | Admin → Security → Check all data names the row; restore its old value |
+| Login succeeds but you are signed out at once | The browser refused the Secure cookie | Use Chrome on `http://localhost:5173`, or HTTPS |
 
 ---
 
