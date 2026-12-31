@@ -42,6 +42,7 @@ only call the API, and the API decides what it is permitted to have.
 | ORM | Entity Framework Core 10 + Npgsql |
 | Authentication | Password (salted PBKDF2) + authenticator-app code, then a server-side session |
 | Encryption | RSA-2048 and elliptic-curve ElGamal, written from scratch — see [SECURITY.md](SECURITY.md) |
+| Security guide | All 12 CSE447 features with steps, code trace and proof — see [documentation.md](documentation.md) |
 | Charts | Chart.js 4 |
 | AI — text | Google Gemini (`gemini-3.6-flash`) |
 | AI — embeddings | Google Gemini (`gemini-embedding-001`, 1536 dimensions) |
